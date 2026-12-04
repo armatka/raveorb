@@ -26,22 +26,30 @@ export function getAuthStorage(
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
 const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim();
 
-if (!supabaseUrl || !supabaseAnonKey) {
+export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+
+if (
+  !isSupabaseConfigured
+  && typeof __DEV__ !== "undefined"
+  && __DEV__
+) {
   const missing = [
     !supabaseUrl ? "EXPO_PUBLIC_SUPABASE_URL" : null,
     !supabaseAnonKey ? "EXPO_PUBLIC_SUPABASE_ANON_KEY" : null,
   ].filter(Boolean).join(", ");
-  throw new Error(`Supabase is not configured. Missing: ${missing}.`);
+  console.warn(`Supabase is not configured. Missing: ${missing}. Sign-in is unavailable.`);
 }
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-  auth: {
-    storage: getAuthStorage(),
-    persistSession: true,
-    autoRefreshToken: true,
-    detectSessionInUrl: false,
-  },
-});
+export const supabase: SupabaseClient | null = isSupabaseConfigured
+  ? createClient(supabaseUrl!, supabaseAnonKey!, {
+      auth: {
+        storage: getAuthStorage(),
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: false,
+      },
+    })
+  : null;
 
 type RefreshClient = Pick<SupabaseClient, "auth">;
 
@@ -61,4 +69,6 @@ export function configureNativeAuthRefresh(
   return () => subscription.remove();
 }
 
-export const stopNativeAuthRefresh = configureNativeAuthRefresh(supabase);
+export const stopNativeAuthRefresh = supabase
+  ? configureNativeAuthRefresh(supabase)
+  : () => {};

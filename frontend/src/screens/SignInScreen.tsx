@@ -18,11 +18,27 @@ import {
 } from "../lib/emailOtp";
 import { goBackOrReplace } from "../lib/navigation";
 import { lastEmailStorage } from "../lib/lastEmailStorage";
-import { supabase } from "../lib/supabase";
+import { isSupabaseConfigured, supabase } from "../lib/supabase";
 import { colors } from "../theme/colors";
 import { spacing } from "../theme/spacing";
 
 export default function SignInScreen() {
+  if (!isSupabaseConfigured || !supabase) {
+    return (
+      <Screen edges={["left", "right", "bottom"]} contentContainerStyle={styles.content}>
+        <ScreenHeader title="Sign in" onBack={() => goBackOrReplace("/my-raveorb")} />
+        <Text style={styles.title}>Sign-in is unavailable.</Text>
+        <Text style={styles.intro}>
+          This app build is missing its Supabase configuration. You can continue using RaveOrb without an account.
+        </Text>
+      </Screen>
+    );
+  }
+
+  return <SignInForm client={supabase} />;
+}
+
+function SignInForm({ client }: { client: NonNullable<typeof supabase> }) {
   const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -59,7 +75,7 @@ export default function SignInScreen() {
     setBusy("send");
     setError("");
     try {
-      await sendEmailOtp(supabase.auth, normalized);
+      await sendEmailOtp(client.auth, normalized);
       setEmail(normalized);
       setCode("");
       setStep("code");
@@ -79,7 +95,7 @@ export default function SignInScreen() {
     setBusy("verify");
     setError("");
     try {
-      await verifyEmailOtp(supabase.auth, email, code);
+      await verifyEmailOtp(client.auth, email, code);
       await lastEmailStorage.save(email);
       router.replace("/my-raveorb");
     } catch (cause) {

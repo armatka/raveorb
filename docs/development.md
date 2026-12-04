@@ -62,7 +62,9 @@ cd frontend
 npm start          # or npm run ios / android / web
 ```
 
-Set `EXPO_PUBLIC_API_BASE_URL` in `frontend/.env` to the functions base URL: `http://127.0.0.1:54321/functions/v1` locally. Use the computer's LAN address instead of `127.0.0.1` for a physical device. Existing API clients append `/api/...`; do not include that suffix. Leave it unset for the clearly labelled sample catalog. **Restart Expo after changing frontend environment variables.**
+Set `EXPO_PUBLIC_API_BASE_URL` in `frontend/.env` to the functions base URL: `http://127.0.0.1:54321/functions/v1` locally. Use the computer's LAN address instead of `127.0.0.1` for a physical device. Existing API clients append `/api/...`; do not include that suffix. Leave it unset for the clearly labelled sample catalog.
+
+Optional account sign-in additionally requires `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`. The frontend accepts only the public anon key; never use a service-role key. When either value is absent, the app remains usable and account sign-in is shown as unavailable. **Restart Expo after changing frontend environment variables.**
 
 ## Tests, lint, and typecheck
 

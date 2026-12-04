@@ -18,11 +18,11 @@ Invalid or expired codes, rate limits, and network/service failures receive dist
 
 ## Implementation
 
-- `frontend/src/lib/supabase.ts` owns the single Supabase client. It persists sessions in AsyncStorage, disables URL-session detection, and uses an SSR-safe inert storage adapter during web static rendering. On native platforms it starts token auto-refresh while the app is active and stops it otherwise.
-- `frontend/src/lib/auth.tsx` restores the current session, listens to `onAuthStateChange`, and exposes session/user/loading/sign-out state app-wide.
+- `frontend/src/lib/supabase.ts` owns the optional Supabase client. When either public environment variable is missing it exports a null client and creates no native refresh lifecycle; in development it logs one warning. When configured, it persists sessions in AsyncStorage, disables URL-session detection, uses an SSR-safe inert storage adapter during web static rendering, and starts token auto-refresh on active native apps.
+- `frontend/src/lib/auth.tsx` exposes `configured`, restores the current session, listens to `onAuthStateChange`, and exposes session/user/loading/sign-out state app-wide. Without configuration it settles immediately as signed out and sign-out is a no-op.
 - `frontend/src/app/sign-in.tsx` is the Expo Router route; `frontend/src/screens/SignInScreen.tsx` implements the two-step UI.
 - `frontend/src/lib/lastEmailStorage.ts` stores the optional last-used email. Storage read/write failures are ignored so they never block sign-in.
-- `frontend/src/screens/MyRaveOrbScreen.tsx` provides sign-in, signed-in email, and sign-out.
+- `frontend/src/screens/MyRaveOrbScreen.tsx` provides sign-in, signed-in email, and sign-out. Without configuration the account row is `Sign in` / `Unavailable` and is not pressable; opening the sign-in route shows an unavailable message with a back action.
 
 ## Sessions and local data
 
@@ -32,7 +32,7 @@ Only public `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` value
 
 ## Testing
 
-Automated tests cover pure email/code/cooldown/error helpers, Supabase client configuration, static-render storage safety, native AppState refresh behavior, OTP calls, remembered-email storage and prefill behavior, account-row rendering, local sign-out scope, and navigation constraints without a network.
+Automated tests cover pure email/code/cooldown/error helpers, Supabase client configuration and nullable import behavior, static-render storage safety, native AppState refresh behavior, OTP calls, remembered-email storage and prefill behavior, configured and unavailable account-row rendering, settled unconfigured auth state, local sign-out scope, and navigation constraints without a network.
 
 Manual checklist:
 

@@ -1,9 +1,10 @@
 import type { Session, User } from "@supabase/supabase-js";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
-import { supabase } from "./supabase";
+import { isSupabaseConfigured, supabase } from "./supabase";
 
 type AuthContextValue = {
+  configured: boolean;
   session: Session | null;
   user: User | null;
   loading: boolean;
@@ -14,9 +15,13 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(isSupabaseConfigured);
 
   useEffect(() => {
+    if (!supabase) {
+      return;
+    }
+
     let active = true;
     supabase.auth.getSession()
       .then(({ data, error }) => {
@@ -43,10 +48,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AuthContextValue>(() => ({
+    configured: isSupabaseConfigured,
     session,
     user: session?.user ?? null,
     loading,
     signOut: async () => {
+      if (!supabase) return;
       const { error } = await supabase.auth.signOut({ scope: "local" });
       if (error) throw error;
     },

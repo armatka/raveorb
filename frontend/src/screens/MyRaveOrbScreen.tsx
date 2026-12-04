@@ -28,7 +28,7 @@ import type { Night } from "../types/Night";
 import type { EventEntry } from "../types/event";
 
 export default function MyRaveOrbScreen() {
-  const { user, loading: authLoading, signOut } = useAuth();
+  const { configured, user, loading: authLoading, signOut } = useAuth();
   const [nights, setNights] = useState<Night[]>([]);
   const [events, setEvents] = useState<EventEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -117,8 +117,8 @@ export default function MyRaveOrbScreen() {
     setSignOutError("");
     try {
       await signOut();
-    } catch (cause) {
-      setSignOutError(cause instanceof Error ? "Sign out failed. Please try again." : "Sign out failed. Please try again.");
+    } catch {
+      setSignOutError("Sign out failed. Please try again.");
     } finally {
       setSigningOut(false);
     }
@@ -130,7 +130,7 @@ export default function MyRaveOrbScreen() {
       <Text style={styles.eyebrow}>MY RAVEORB</Text>
       <Text style={styles.title}>Your scene. Your history.</Text>
       <Section title="ACCOUNT" />
-      {authLoading ? <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" /> : user ? (
+      {!configured ? <InfoRow label="Sign in" value="Unavailable" /> : authLoading ? <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" /> : user ? (
         <>
           <InfoRow label="Account" value={user.email ?? "Signed in"} accessibilityLabel={`Signed in as ${user.email ?? "your account"}`} />
           <Action label={signingOut ? "Signing out…" : "Sign out"} icon="log-out-outline" onPress={() => { void signOutLocally(); }} disabled={signingOut} />

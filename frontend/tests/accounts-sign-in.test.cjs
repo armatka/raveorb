@@ -201,19 +201,39 @@ test("native AppState starts and stops Supabase token refresh", () => {
   }
 });
 
-test("Supabase client reports missing public variables without values", () => {
+test("Supabase client is nullable when public variables are missing", () => {
   const previousUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
   const previousKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+  const previousDev = global.__DEV__;
   delete process.env.EXPO_PUBLIC_SUPABASE_URL;
   delete process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+  global.__DEV__ = true;
+  const warnings = [];
+  const previousWarn = console.warn;
+  console.warn = (message) => warnings.push(message);
   try {
-    assert.throws(() => load("lib/supabase.ts", {
+    let clientCreated = false;
+    const loaded = load("lib/supabase.ts", {
       "react-native-url-polyfill/auto": {},
       "@react-native-async-storage/async-storage": {},
-      "@supabase/supabase-js": { createClient() { throw new Error("must not create"); } },
-      "react-native": { Platform: { OS: "web" }, AppState: { currentState: "active" } },
-    }), /Missing: EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_ANON_KEY/);
+      "@supabase/supabase-js": { createClient() { clientCreated = true; } },
+      "react-native": {
+        Platform: { OS: "ios" },
+        AppState: {
+          currentState: "active",
+          addEventListener() { throw new Error("must not configure refresh"); },
+        },
+      },
+    });
+    assert.equal(loaded.isSupabaseConfigured, false);
+    assert.equal(loaded.supabase, null);
+    assert.equal(clientCreated, false);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_ANON_KEY/);
   } finally {
+    console.warn = previousWarn;
+    if (previousDev === undefined) delete global.__DEV__;
+    else global.__DEV__ = previousDev;
     if (previousUrl !== undefined) process.env.EXPO_PUBLIC_SUPABASE_URL = previousUrl;
     if (previousKey !== undefined) process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY = previousKey;
   }
@@ -237,7 +257,7 @@ test("auth provider signs out the local session only", async () => {
     signOut: async (options) => { calls.push(options); return { error: null }; },
   };
   const { AuthProvider } = load("lib/auth.tsx", {
-    "./supabase": { supabase: { auth } },
+    "./supabase": { isSupabaseConfigured: true, supabase: { auth } },
     "./lastEmailStorage": { lastEmailStorage: remembered },
     react: {
       createContext: () => ({ Provider: "AuthProvider" }),
@@ -253,13 +273,38 @@ test("auth provider signs out the local session only", async () => {
   assert.equal(await remembered.get(), "person@example.test");
 });
 
+test("unconfigured auth provider is signed out, settled, and inert", async () => {
+  const { AuthProvider } = load("lib/auth.tsx", {
+    "./supabase": { isSupabaseConfigured: false, supabase: null },
+    react: {
+      createContext: () => ({ Provider: "AuthProvider" }),
+      useContext: () => null,
+      useEffect: () => {},
+      useMemo: (factory) => factory(),
+      useState: (initial) => [initial, () => {}],
+    },
+  });
+  const element = AuthProvider({ children: "content" });
+  assert.equal(element.props.value.configured, false);
+  assert.equal(element.props.value.session, null);
+  assert.equal(element.props.value.user, null);
+  assert.equal(element.props.value.loading, false);
+  await assert.doesNotReject(element.props.value.signOut());
+});
+
 function findElements(element, predicate) {
   if (!element || typeof element !== "object") return [];
   if (Array.isArray(element)) return element.flatMap((item) => findElements(item, predicate));
   return [...(predicate(element) ? [element] : []), ...findElements(element.props?.children, predicate)];
 }
 
-function renderSignInScreen({ auth, lastEmailStorage, routes }) {
+function renderSignInScreen({
+  auth,
+  lastEmailStorage,
+  routes,
+  configured = true,
+  backRoutes = [],
+}) {
   const states = [];
   const refs = [];
   const effects = [];
@@ -302,8 +347,11 @@ function renderSignInScreen({ auth, lastEmailStorage, routes }) {
     "../components/ScreenHeader": { ScreenHeader: "ScreenHeader" },
     "../lib/emailOtp": load("lib/emailOtp.ts"),
     "../lib/lastEmailStorage": { lastEmailStorage },
-    "../lib/navigation": { goBackOrReplace() {} },
-    "../lib/supabase": { supabase: { auth } },
+    "../lib/navigation": { goBackOrReplace(path) { backRoutes.push(path); } },
+    "../lib/supabase": {
+      isSupabaseConfigured: configured,
+      supabase: configured ? { auth } : null,
+    },
     "../theme/colors": { colors: {} },
     "../theme/spacing": { spacing: {} },
   });
@@ -316,7 +364,8 @@ function renderSignInScreen({ auth, lastEmailStorage, routes }) {
       stateIndex = 0;
       refIndex = 0;
       effectIndex = 0;
-      return screen.default();
+      const tree = screen.default();
+      return typeof tree.type === "function" ? tree.type(tree.props) : tree;
     },
   };
 }
@@ -329,6 +378,25 @@ function elementByLabel(tree, label) {
 async function flushPromises() {
   await new Promise((resolve) => setImmediate(resolve));
 }
+
+test("sign-in is unavailable with a working back action when unconfigured", () => {
+  const backRoutes = [];
+  const harness = renderSignInScreen({
+    auth: {},
+    lastEmailStorage: { get: async () => "", save: async () => {} },
+    routes: [],
+    configured: false,
+    backRoutes,
+  });
+  const tree = harness.render();
+  const messages = findElements(tree, (element) => element.type === "Text");
+  assert.equal(messages.some((element) => element.props.children === "Sign-in is unavailable."), true);
+  assert.equal(elementByLabel(tree, "Email address"), undefined);
+
+  const header = findElements(tree, (element) => element.type === "ScreenHeader")[0];
+  header.props.onBack();
+  assert.deepEqual(backRoutes, ["/my-raveorb"]);
+});
 
 test("sign-in pre-fills the remembered email without overwriting user edits", async () => {
   let resolveEmail;
@@ -486,12 +554,24 @@ function renderMyRaveOrb(auth) {
 }
 
 test("My RaveOrb offers sign-in signed out and account sign-out signed in", () => {
-  const signedOut = renderMyRaveOrb({ user: null, loading: false, signOut: async () => {} });
+  const signedOut = renderMyRaveOrb({ configured: true, user: null, loading: false, signOut: async () => {} });
   const signIn = findElements(signedOut, (element) => element.props?.label === "Sign in")[0];
   assert.equal(signIn.props.value, "Optional");
+  assert.equal(typeof signIn.props.onPress, "function");
+
+  const unavailable = renderMyRaveOrb({
+    configured: false,
+    user: null,
+    loading: false,
+    signOut: async () => {},
+  });
+  const unavailableRow = findElements(unavailable, (element) => element.props?.label === "Sign in")[0];
+  assert.equal(unavailableRow.props.value, "Unavailable");
+  assert.equal(unavailableRow.props.onPress, undefined);
 
   let signOuts = 0;
   const signedIn = renderMyRaveOrb({
+    configured: true,
     user: { email: "person@example.test" },
     loading: false,
     signOut: async () => { signOuts++; },

@@ -1,8 +1,11 @@
 # Changelog
 
+Newest first. One entry per merged feature, built from `git log --merges --oneline`. Two features landed as direct commits to the integration branch and are marked *(direct commit)*.
+
 ## 2026-11-27 — Optional email code sign-in
 
 - Add optional Supabase Auth sign-in with a six-digit email OTP, persisted sessions, resend cooldown, native token-refresh lifecycle handling, and local-scoped sign-out.
+- Keep sign-in graceful when Supabase is not configured by showing `Unavailable` and leaving the app usable while signed out.
 - Keep all existing app data and features available while signed out; no cloud synchronization is introduced.
 
 ## 2026-11-27 — Supabase backend cutover foundation
@@ -10,8 +13,6 @@
 - Add the Deno Edge API, Postgres submissions/cache/rate-limit migrations, RLS tests, and handler tests.
 - Move provider, classification, deduplication, event, geocoding, and validation logic to `shared/src`.
 - Add SQLite-to-Postgres export tooling and keep the Express backend as a verified compatibility path during migration.
-
-Newest first. One entry per merged feature, built from `git log --merges --oneline`. Two features landed as direct commits to the integration branch and are marked *(direct commit)*.
 
 ## 2026-11-26
 
