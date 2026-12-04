@@ -147,6 +147,7 @@ function renderScreen(dev, actions = {}) {
     "@expo/vector-icons": { Ionicons: component },
     "../components/ArtistLinks": {}, "../components/FriendLinks": {},
     "../components/EmptyState": { EmptyState: component }, "../components/Screen": { Screen: component }, "../components/ScreenHeader": { ScreenHeader: component },
+    "../lib/auth": { useAuth: () => actions.auth ?? { user: null, loading: false, signOut: async () => {} } },
     "../lib/eventFormatting": {}, "../lib/discoveryLocation": {}, "../lib/formatCurrency": {}, "../lib/navigation": {},
     "../lib/nightStats": { calculateProfileStats: () => ({ years: [], stats: {} }), calculateNightStats: () => ({}) },
     "../lib/nightsStorage": {}, "../lib/sampleNights": actions, "../lib/sampleFestival": actions, "../lib/festivalPlannerStorage": {}, "../lib/showAlert": { showAlert: actions.showAlert },
