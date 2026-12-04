@@ -8,6 +8,7 @@ import { EmptyState } from "../components/EmptyState";
 import { openFriend } from "../components/FriendLinks";
 import { Screen } from "../components/Screen";
 import { ScreenHeader } from "../components/ScreenHeader";
+import { useAuth } from "../lib/auth";
 import { formatEventDate } from "../lib/eventFormatting";
 import { discoveryEventsQuery, loadDiscoverySettings } from "../lib/discoveryLocation";
 import { formatCurrency } from "../lib/formatCurrency";
@@ -27,6 +28,7 @@ import type { Night } from "../types/Night";
 import type { EventEntry } from "../types/event";
 
 export default function MyRaveOrbScreen() {
+  const { user, loading: authLoading, signOut } = useAuth();
   const [nights, setNights] = useState<Night[]>([]);
   const [events, setEvents] = useState<EventEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,6 +42,8 @@ export default function MyRaveOrbScreen() {
   const beaconOverrides = useBeaconDevOverrides();
   const [festivalPlans, setFestivalPlans] = useState<FestivalPlan[]>([]);
   const [festivalPlansError, setFestivalPlansError] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -107,12 +111,34 @@ export default function MyRaveOrbScreen() {
       setSampleBusy(false);
     }
   };
+  const signOutLocally = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    setSignOutError("");
+    try {
+      await signOut();
+    } catch (cause) {
+      setSignOutError(cause instanceof Error ? "Sign out failed. Please try again." : "Sign out failed. Please try again.");
+    } finally {
+      setSigningOut(false);
+    }
+  };
 
   return (
     <Screen edges={["left", "right", "bottom"]} scrollable contentContainerStyle={styles.content}>
       <ScreenHeader onBack={() => goBackOrReplace("/(tabs)")} />
       <Text style={styles.eyebrow}>MY RAVEORB</Text>
       <Text style={styles.title}>Your scene. Your history.</Text>
+      <Section title="ACCOUNT" />
+      {authLoading ? <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" /> : user ? (
+        <>
+          <InfoRow label="Account" value={user.email ?? "Signed in"} accessibilityLabel={`Signed in as ${user.email ?? "your account"}`} />
+          <Action label={signingOut ? "Signing out…" : "Sign out"} icon="log-out-outline" onPress={() => { void signOutLocally(); }} disabled={signingOut} />
+          {signOutError ? <Text style={styles.accountError} accessibilityLiveRegion="polite">{signOutError}</Text> : null}
+        </>
+      ) : (
+        <InfoRow label="Sign in" value="Optional" onPress={() => router.push("/sign-in")} accessibilityLabel="Sign in" />
+      )}
       <InfoRow label="Preferences" value="Manage saved settings" onPress={() => router.push("/preferences")} accessibilityLabel="Open Preferences" />
       <InfoRow label="Following" value="Artists you follow" onPress={() => router.push("/following")} accessibilityLabel="Open Following" />
       <InfoRow label="Orbit" value="Your year in Nights" onPress={() => router.push("/orbit")} accessibilityLabel="Open Orbit" />
@@ -268,6 +294,7 @@ const styles = StyleSheet.create({
   yearTextSelected: { color: colors.background },
   recapTitle: { color: colors.text, fontSize: 17, fontWeight: "700", marginVertical: spacing.md },
   emptyActions: { gap: spacing.sm },
+  accountError: { color: colors.error, fontSize: 12, lineHeight: 18, marginTop: spacing.sm },
   action: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm, paddingHorizontal: spacing.lg, backgroundColor: colors.primary, borderRadius: 8 },
   actionDisabled: { opacity: 0.4 },
   actionText: { color: colors.background, fontWeight: "700", fontSize: 12 },

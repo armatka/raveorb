@@ -65,14 +65,18 @@ test("ScreenHeader adds spacing but not a second safe-area inset", () => {
 
 test("the root sets a light status bar", () => {
   const { default: RootLayout } = load("app/_layout.tsx", {
+    "../lib/auth": { AuthProvider: "AuthProvider" },
     "expo-router": { Stack: "Stack" },
     "expo-status-bar": { StatusBar: "StatusBar" },
     "react-native-safe-area-context": { SafeAreaProvider: "SafeAreaProvider" },
   });
   const root = RootLayout();
-  assert.equal(root.props.children[0].type, "StatusBar");
-  assert.equal(root.props.children[0].props.style, "light");
-  assert.equal(root.props.children[1].props.screenOptions.headerShown, false);
+  assert.equal(root.type, "AuthProvider");
+  const safeArea = root.props.children;
+  assert.equal(safeArea.type, "SafeAreaProvider");
+  assert.equal(safeArea.props.children[0].type, "StatusBar");
+  assert.equal(safeArea.props.children[0].props.style, "light");
+  assert.equal(safeArea.props.children[1].props.screenOptions.headerShown, false);
 });
 
 test("screen callers cannot supply a conflicting top edge", () => {
