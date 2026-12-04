@@ -6,8 +6,8 @@ Discovery is location-aware. The user picks a city from presets (Toronto, Montre
 
 ## Where it lives in the code
 
-- Backend adapter: `backend/src/services/geocoding.ts` — Open-Meteo Geocoding API, provider-specific details are isolated in this one file.
-- Backend route: `GET /api/locations/search?q=...` in `backend/src/app.ts` (400 for invalid input, 502 for provider failures).
+- Shared adapter: `shared/src/services/geocoding.ts` — Open-Meteo Geocoding API, provider-specific details are isolated in this one file.
+- Backend route: `GET /api/locations/search?q=...` in `supabase/functions/api/handler.ts` (400 for invalid input, 502 for provider failures).
 - Frontend API client: `frontend/src/services/locationsApi.ts`.
 - Frontend location model and presets: `frontend/src/lib/discoveryLocation.ts` — `DEFAULT_DISCOVERY_LOCATION` (Toronto), `PRESET_DISCOVERY_LOCATIONS`, `DISCOVERY_RADIUS_OPTIONS`, `discoveryEventsQuery()` (prefers `latlong` + radius when coordinates exist, else `city` + `countryCode`).
 - Persistence: the selected location, saved locations, and radius are part of preferences (`frontend/src/lib/preferencesStorage.ts`); see [saved-preferences.md](./saved-preferences.md).

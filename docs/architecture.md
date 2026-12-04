@@ -1,6 +1,6 @@
 # Architecture
 
-RaveOrb is an Expo (React Native) app with a small Express API. The phone owns all personal data; the backend's job is to talk to event providers, normalize and classify their data, and store community event submissions.
+RaveOrb is an Expo (React Native) app with a Supabase Edge Function API. The phone owns all personal data; the API talks to event providers, normalizes and classifies their data, and stores community event submissions. The prior Express backend remains during cutover verification.
 
 ```text
 ┌────────────────────────────── Phone ──────────────────────────────┐
@@ -9,10 +9,10 @@ RaveOrb is an Expo (React Native) app with a small Express API. The phone owns a
 └───────────────────────────────┬───────────────────────────────────┘
                                 │ HTTP (EXPO_PUBLIC_API_BASE_URL)
 ┌───────────────────────────────▼───────────────────────────────────┐
-│ Express API (backend/src)                                         │
-│  routes (app.ts) ── services (events, geocoding, submissions)     │
+│ Supabase Edge Function (supabase/functions/api)                   │
+│  handler ── shared providers/services (shared/src)                │
 │  providers: ticketmaster ─► Ticketmaster Discovery API v2         │
-│             submitted    ─► SQLite (backend/data/raveorb.db)      │
+│             submitted    ─► Postgres/RLS                          │
 │  city search ─► Open-Meteo Geocoding API                          │
 └───────────────────────────────────────────────────────────────────┘
 ```
@@ -23,16 +23,16 @@ RaveOrb is an Expo (React Native) app with a small Express API. The phone owns a
 - **`screens/`** — screen implementations (`HomeScreen`, `CalendarScreen`, `BeaconScreen`, `FestivalPlannerScreen`, `AdminReviewScreen`, …).
 - **`components/`** — shared UI. `Screen` owns the top safe-area inset and keyboard avoidance; `ScreenHeader` renders in-content headers; `components/home/` holds the Home hero/panels.
 - **`lib/`** — device-local logic and storage: validated AsyncStorage wrappers (`nightsStorage`, `preferencesStorage`, `eventStatusStorage`, `followedArtistsStorage`, `beaconStorage`, `festivalPlannerStorage`, `calendarLinkStorage`, `notInterestedStorage`, `orbitDismissal`), pure logic (`eventDiscovery`, `raveCalendar`, `tasteProfile`, `homeRecommendations`, `orbit`, `beacon`, `festivalPlanner`, `eventChanges`, `artistMatching`), and dev sample data (`sampleNights`, `sampleEvent`, `sampleFestival`).
+- **Auth** — `lib/supabase.ts` owns the public Supabase client and session storage; `lib/auth.tsx` provides optional auth state app-wide from the root layout. Native `AppState` controls token auto-refresh. Web static rendering uses inert auth storage when no `window` exists. `app/sign-in.tsx` exposes the sign-in route, implemented by `screens/SignInScreen.tsx`.
 - **`services/`** — backend access and device integrations: `eventsApi` (base URL + requests), `eventsRepository` (API vs. bundled mock catalog, response validation), `locationsApi`, `submissionsApi`, `artistAlertsService`, `eventChangesService`, `calendarService` (expo-calendar), `calendarBackfill`, `linkedEvents`, `orbitEvents`.
-- **`data/`** — bundled development event catalog (used only when the API URL is unset); **`theme/`** — colors, spacing, tokens; **`types/`** — frontend models (`types/event.ts` is kept in sync with `backend/src/types/index.ts`).
+- **`data/`** — bundled development event catalog (used only when the API URL is unset); **`theme/`** — colors, spacing, tokens; **`types/`** — frontend models (`types/event.ts` is kept in sync with `shared/src/types/index.ts`).
 
-## Backend (Express, `backend/src`)
+## Backend (Supabase Edge Function)
 
-- **`app.ts`** — all routes: `GET /api/health`, `GET /api/locations/search`, `GET /api/events` (+ `/:id`), `POST /api/submissions`, the `ADMIN_TOKEN`-protected `/api/admin/submissions` review endpoints, and development `/api/venues` + `/api/stats` served from the bundled catalog. `index.ts` boots dotenv and listens on `PORT` (default 3000).
-- **`providers/`** — the event-source abstraction. `types.ts` defines `EventProvider`; `registry.ts` registers the Ticketmaster adapter (`providers/ticketmaster/`) and the community-submissions adapter (`providers/submitted/`). New sources plug in here (see [features/event-providers-and-deduplication.md](./features/event-providers-and-deduplication.md)).
-- **`services/`** — `events.ts` (query validation, provider fan-out, dedup, classification, cancelled-event filtering, detail-time duplicate enrichment), `deduplication.ts`, `electronicClassification.ts`, `geocoding.ts` (Open-Meteo adapter with in-memory cache), `submissions.ts` (validation, rate limiting, admin auth), `stats.ts` (development data).
-- **`db/submissions.ts`** — SQLite via Node's built-in `node:sqlite` (`DatabaseSync`, WAL mode, schema version 2). Default file `backend/data/raveorb.db`, overridable with `DATABASE_PATH`.
-- **`types/index.ts`** — shared models (`EventEntry`, `EventSubmission`, `CitySearchResult`, …), mirrored by `frontend/src/types/event.ts`.
+- **`supabase/functions/api/handler.ts`** — the Fetch `Request`/`Response` implementation of all `/api` routes, retaining the existing response bodies, status codes, pagination headers, and CORS exposure. `store.ts` adapts the submission contract to PostgREST and `persistence.ts` owns the persistent Ticketmaster cache/rate-limit calls.
+- **`shared/src/`** — runtime-neutral providers, types, event orchestration, deduplication, classification, geocoding, statistics, and submission/change validation. Both Express and Edge Functions consume this code.
+- **`supabase/migrations/`** — the private `submissions`, `edge_cache`, and `submission_rate_limits` tables. RLS is enabled; only Edge Functions use the service role to bypass it.
+- **`backend/`** — temporary Express compatibility deployment and its SQLite adapter. Remove it after production parity, data migration, and frontend cutover verification.
 
 ## How data flows from providers to the app
 
@@ -63,20 +63,28 @@ Without `EXPO_PUBLIC_API_BASE_URL`, the app runs in **mock mode** on the bundled
 | Orbit dismissal | `raveorb.orbit.dismissed-year.v1` | Dismissed year (legacy `raveorb.wrapped.dismissed-year.v1` migrated) |
 | Dev samples | `raveorb.sample-event.v1`, `raveorb.sample-festival.v1` | Fictional dev-only event/festival |
 
+**Supabase Auth:**
+
+- The only stored account data on the device is the Supabase session token set. Sign-in uses a six-digit email OTP and a Resend-delivered template containing `{{ .Token }}`.
+- Sign-out uses local scope. It ends the session on this installation but does not revoke other-device sessions or remove the account.
+- Existing journals, preferences, statuses, follows, plans, calendar links, photos, and other RaveOrb records remain device-local and unchanged. This sign-in change does not provide cloud synchronization or backup.
+
 **Backend:**
 
-- SQLite submissions database (`backend/data/raveorb.db`): community event submissions with review state. Submitter email is stored but never exposed publicly.
-- In-memory only: 24-hour city-search cache, 5-minute Ticketmaster duplicate-lookup cache, submission rate-limiter state.
+- Supabase Postgres `submissions` table: community submissions and review/event-change state. RLS is on and no client-facing policy exposes it; the Edge Function uses the service role. Submitter email is stored but never exposed publicly.
+- Supabase `edge_cache`: five-minute Ticketmaster responses. `submission_rate_limits`: atomic five-per-hour buckets. Geocoding still has a short-lived process cache; Edge results additionally benefit from HTTP caching/CDN behavior.
 - The backend stores **no** user accounts, journals, or statuses.
 
 ## Environment variables (names only — values live in `.env` files, never in docs or source)
 
-Documented in `backend/.env.example` and `frontend/.env.example`:
+Documented in `supabase/functions/api/.env.example`, `backend/.env.example` (compatibility only), and `frontend/.env.example`:
 
 | Variable | Side | Purpose |
 | --- | --- | --- |
-| `EXPO_PUBLIC_API_BASE_URL` | frontend | Backend origin without `/api`. Unset → mock mode. Expo embeds `EXPO_PUBLIC_*` values in the app, so it must never contain secrets. |
-| `PORT` | backend | Listening port (default 3000). |
-| `TICKETMASTER_API_KEY` | backend | Ticketmaster Discovery API credential. Server-side only; read at request time; never logged or sent to the client. |
-| `ADMIN_TOKEN` | backend | Bearer token required by all `/api/admin` endpoints; admin review is unavailable without it. |
-| `DATABASE_PATH` | backend | Optional SQLite path override (default `backend/data/raveorb.db`). |
+| `EXPO_PUBLIC_API_BASE_URL` | frontend | Functions base URL, e.g. `http://127.0.0.1:54321/functions/v1` or the deployed `/functions/v1`. The app appends `/api/...`. Unset → mock mode. Never contains secrets. |
+| `EXPO_PUBLIC_SUPABASE_URL` | frontend | Supabase project URL used by the public Auth client. |
+| `EXPO_PUBLIC_SUPABASE_ANON_KEY` | frontend | Supabase anon/publishable key used by Auth. It is public by design; never substitute a service-role key. |
+| `TICKETMASTER_API_KEY` | function secret | Ticketmaster Discovery API credential. Read server-side at request time; never logged or sent to the client. |
+| `ADMIN_TOKEN` | function secret | Temporary shared bearer token for `/api/admin`; admin review is unavailable without it. A later migration should replace it with Supabase Auth and an admin role claim. |
+| `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` | Edge runtime | Supplied automatically by Supabase. Never exposed to the app. |
+| `PORT` / `DATABASE_PATH` | Express compatibility | Legacy-only settings for the temporary Express/SQLite deployment. |

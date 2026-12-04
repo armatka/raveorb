@@ -18,6 +18,9 @@ coverage/
 
 # macOS
 .DS_Store
+
+# Supabase CLI local state
+supabase/.temp/
 **/.DS_Store
 
 # Logs

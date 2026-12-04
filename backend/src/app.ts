@@ -9,6 +9,7 @@ import { GeocodingError, GeocodingQueryError, searchCities } from "./services/ge
 import { getEventById, parseEventSearchQuery, searchEvents, ProviderError, EventQueryError } from "./services/events.js";
 import { isLikelySameEvent } from "./services/deduplication.js";
 import { ticketmasterProvider as registeredTicketmasterProvider } from "./providers/ticketmaster/index.js";
+import { submittedProvider } from "./providers/submitted/index.js";
 import type { EventProvider } from "./providers/types.js";
 import { createSubmissionRateLimiter, requireAdmin, SubmissionValidationError, validateSubmissionChange, validateSubmissionInput } from "./services/submissions.js";
 
@@ -31,7 +32,11 @@ function shiftDate(value: string, days: number): string {
 }
 
 export function createApp(
-  eventService: EventService = { searchEvents, getEventById, parseEventSearchQuery },
+  eventService: EventService = {
+    searchEvents: (query) => searchEvents(query, [registeredTicketmasterProvider, submittedProvider]),
+    getEventById: (id) => getEventById(id, [registeredTicketmasterProvider, submittedProvider]),
+    parseEventSearchQuery,
+  },
   options: AppOptions = {},
 ) {
   const app = express();

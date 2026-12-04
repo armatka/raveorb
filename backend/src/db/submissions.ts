@@ -4,33 +4,10 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 
-import type { EventSubmission, EventSubmissionInput, EventStatus, RaveOrbCategory, SubmissionStatus } from "../types/index.js";
+import type { EventStatus, RaveOrbCategory, SubmissionStatus } from "../types/index.js";
+import type { Submission, SubmissionChange, SubmissionInput, SubmissionStore } from "../../../shared/src/submissions/store.js";
 
-export type { SubmissionStatus } from "../types/index.js";
-export type SubmissionInput = EventSubmissionInput;
-export type Submission = EventSubmission;
-export type SubmissionChange = {
-  eventStatus: EventStatus;
-  date: string;
-  startTime: string;
-  endTime: string;
-  venueName: string;
-  address: string;
-  city: string;
-  latitude: number;
-  longitude: number;
-  changeNote?: string;
-};
-
-export interface SubmissionStore {
-  create(input: SubmissionInput): Submission;
-  get(id: string): Submission | null;
-  list(status?: SubmissionStatus): Submission[];
-  approve(id: string): Submission | null;
-  reject(id: string, reason?: string): Submission | null;
-  updateEvent(id: string, change: SubmissionChange): Submission | null;
-  remove(id: string): boolean;
-}
+export type { Submission, SubmissionChange, SubmissionInput, SubmissionStatus, SubmissionStore } from "../../../shared/src/submissions/store.js";
 
 type SubmissionRow = {
   id: string;
