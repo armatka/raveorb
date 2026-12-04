@@ -6,12 +6,12 @@ The Events tab (Discovery) finds electronic music events near the user: raves, c
 
 ## Where it lives in the code
 
-- Backend classification: `backend/src/services/electronicClassification.ts` — rule-based scoring with `ELECTRONIC_DISCOVERY_THRESHOLD = 60`.
-- Backend search orchestration: `backend/src/services/events.ts` — validates query parameters, runs providers, deduplicates, classifies, and filters (`electronicOnly`, `includeCancelled`).
-- API routes: `backend/src/app.ts` — `GET /api/events` and `GET /api/events/:id`, with pagination exposed in `X-Page`, `X-Total-Pages`, `X-Total-Elements` headers and partial failures in `X-Provider-Errors`.
+- Shared classification: `shared/src/services/electronicClassification.ts` — rule-based scoring with `ELECTRONIC_DISCOVERY_THRESHOLD = 60`.
+- Shared search orchestration: `shared/src/services/events.ts` — validates query parameters, runs providers, deduplicates, classifies, and filters (`electronicOnly`, `includeCancelled`).
+- API routes: `supabase/functions/api/handler.ts` — `GET /api/events` and `GET /api/events/:id`, with pagination exposed in `X-Page`, `X-Total-Pages`, `X-Total-Elements` headers and partial failures in `X-Provider-Errors`.
 - Frontend repository: `frontend/src/services/eventsRepository.ts` (API vs. bundled mock catalog), `frontend/src/services/eventsApi.ts` (base URL, request handling).
 - Frontend filtering/grouping: `frontend/src/lib/eventDiscovery.ts` (date ranges, sections, category chips, the same threshold of 60).
-- UI: `frontend/src/app/(tabs)/events.tsx` and `frontend/src/screens/EventDetailScreen.tsx`; shared types in `frontend/src/types/event.ts` (kept in sync with `backend/src/types/index.ts`).
+- UI: `frontend/src/app/(tabs)/events.tsx` and `frontend/src/screens/EventDetailScreen.tsx`; shared types in `frontend/src/types/event.ts` (kept in sync with `shared/src/types/index.ts`).
 
 ## How classification works
 

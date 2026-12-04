@@ -3,6 +3,7 @@
 ## Prerequisites
 
 - Node.js 22.13 or newer and npm.
+- Docker, the Supabase CLI, and Deno for the Edge Function/Postgres workflow.
 - Expo Go or a development build on a device, an iOS Simulator, an Android emulator, or a browser.
 - Phone and dev machine on the same network when testing the local API from a physical device.
 
@@ -11,7 +12,39 @@ cd frontend && npm install
 cd ../backend && npm install
 ```
 
-## Running the backend
+## Running the Supabase backend
+
+Copy `supabase/functions/api/.env.example` to the ignored `supabase/functions/api/.env` and fill in `TICKETMASTER_API_KEY` and the temporary `ADMIN_TOKEN`.
+
+```sh
+supabase start
+supabase functions serve api --env-file supabase/functions/api/.env
+```
+
+The API is served at `http://127.0.0.1:54321/functions/v1/api/...`; health check: `GET http://127.0.0.1:54321/functions/v1/api/health`. Supabase supplies `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` automatically inside Edge Functions.
+
+## Verify against the hosted Supabase project (no Docker needed)
+
+The hosted workflow does not require `supabase start`. Link the project, apply the migrations, set secrets from the ignored function env file, and deploy:
+
+```sh
+supabase link --project-ref <project-ref>
+supabase db push
+supabase secrets set --env-file supabase/functions/api/.env
+supabase functions deploy api
+```
+
+Then set the frontend base URL in the ignored `frontend/.env`:
+
+```sh
+EXPO_PUBLIC_API_BASE_URL=https://<project-ref>.supabase.co/functions/v1
+```
+
+Restart Expo after changing it. The app appends the existing `/api/...` paths. Only the `supabase/functions/api/.env.example` variable names belong in Git; never commit populated function or frontend env files.
+
+## Running the Express compatibility backend
+
+Keep this working until production parity and data migration are verified:
 
 ```sh
 cd backend
@@ -20,7 +53,7 @@ npm run build      # compile
 npm start          # run compiled output
 ```
 
-Copy `backend/.env.example` to `backend/.env` and fill in the values (see the variable table in [architecture.md](./architecture.md)). Never commit `.env` files and never read or paste their values anywhere. Health check: `GET /api/health`.
+The legacy settings remain documented in `backend/.env.example`. Never read, paste, or commit `.env` files.
 
 ## Running the app
 
@@ -29,7 +62,7 @@ cd frontend
 npm start          # or npm run ios / android / web
 ```
 
-Set `EXPO_PUBLIC_API_BASE_URL` in `frontend/.env` to the backend origin (no `/api` suffix): `http://localhost:3000` for simulators/emulators, `http://<computer-LAN-address>:3000` for a physical phone. Leave it unset for the clearly labelled sample catalog. **Restart Expo after changing frontend environment variables.**
+Set `EXPO_PUBLIC_API_BASE_URL` in `frontend/.env` to the functions base URL: `http://127.0.0.1:54321/functions/v1` locally. Use the computer's LAN address instead of `127.0.0.1` for a physical device. Existing API clients append `/api/...`; do not include that suffix. Leave it unset for the clearly labelled sample catalog. **Restart Expo after changing frontend environment variables.**
 
 ## Tests, lint, and typecheck
 
@@ -38,6 +71,10 @@ Set `EXPO_PUBLIC_API_BASE_URL` in `frontend/.env` to the backend origin (no `/ap
 cd backend
 npm test                      # tsx --test tests/*.test.ts
 npm run build                 # also serves as the backend typecheck
+
+# Shared + Supabase
+deno test --allow-env supabase/functions/api/handler_test.ts
+supabase test db
 
 # Frontend
 cd frontend
@@ -48,6 +85,17 @@ npm run doctor                # npx expo-doctor
 ```
 
 Add or update tests for every behaviour change. The frontend tests mock native storage and file APIs; they do not replace testing on devices (see the manual regression checklist ideas in the feature docs).
+
+## Migrating existing submissions
+
+With the legacy SQLite database available:
+
+```sh
+node scripts/export-sqlite-submissions.mjs backend/data/raveorb.db > /tmp/raveorb-submissions.sql
+psql "$LOCAL_OR_PROD_DATABASE_URL" -v ON_ERROR_STOP=1 -f /tmp/raveorb-submissions.sql
+```
+
+The export inserts only missing UUIDs, so it can be inspected and rerun safely. Apply the Supabase migrations first. Confirm counts and a few approved records through the admin function before switching frontend traffic.
 
 ## Git branch workflow
 

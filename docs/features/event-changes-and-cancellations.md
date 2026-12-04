@@ -9,7 +9,7 @@ When a saved (Interested/Going) event is cancelled, postponed, rescheduled, move
 - Change detection: `frontend/src/lib/eventChanges.ts` — compares an acknowledged `EventSnapshot` with the latest snapshot and emits `EventChange` records (`cancelled`, `postponed`, `rescheduled`, `venue`, `sold-out`, `tickets-available`).
 - Snapshot storage: `frontend/src/lib/eventStatusStorage.ts` — each tracked event keeps `status`, an acknowledged `snapshot`, and the `latest` fetched snapshot (versioned record, migrates v1 data).
 - Refresh service: `frontend/src/services/eventChangesService.ts` — `refreshTrackedEvents` (refreshes up to 25 upcoming Going/Interested snapshots at most once per six hours, rotating through larger lists via a cursor), `listTrackedEventChanges`, `updateCalendarForChange`.
-- Backend side: admin edits to approved community events (`PATCH /api/admin/submissions/:id/event`) set `eventStatus`, `lastChangedAt`, and `changeNote`; Ticketmaster status is mapped in `backend/src/providers/ticketmaster/mapping.ts`.
+- Backend side: admin edits to approved community events (`PATCH /api/admin/submissions/:id/event`) set `eventStatus`, `lastChangedAt`, and `changeNote`; Ticketmaster status is mapped in `shared/src/providers/ticketmaster/mapping.ts`.
 - UI: `frontend/src/screens/EventChangesScreen.tsx` (`/event-changes`), change banners on `frontend/src/screens/HomeScreen.tsx`.
 
 ## Data / storage

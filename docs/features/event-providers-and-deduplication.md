@@ -6,12 +6,12 @@ RaveOrb can list events from more than one source without showing the same party
 
 ## Where it lives in the code
 
-- Provider contract: `backend/src/providers/types.ts` — `EventProvider` (`search`, `getById`, `isConfigured`, optional `queryKeys`/`parseQuery`), `EventSearchQuery`, `ProviderPage`, `ProviderError`.
-- Registry: `backend/src/providers/registry.ts` — registers `ticketmasterProvider` and `submittedProvider`.
-- Ticketmaster adapter: `backend/src/providers/ticketmaster/` (`client.ts`, `mapping.ts`, `index.ts`) — normalizes Discovery API v2 responses; the API key is read at request time and never logged.
-- Community adapter: `backend/src/providers/submitted/index.ts` — serves approved, upcoming submissions from the SQLite store; filters by keyword, date, city/country or Haversine radius.
-- Orchestration: `backend/src/services/events.ts` — runs all configured providers in parallel, merges, classifies, filters, sorts, and reports partial failures by provider ID in the `X-Provider-Errors` header.
-- Deduplication: `backend/src/services/deduplication.ts` — `isLikelySameEvent` and `deduplicateEvents`.
+- Provider contract: `shared/src/providers/types.ts` — `EventProvider` (`search`, `getById`, `isConfigured`, optional `queryKeys`/`parseQuery`), `EventSearchQuery`, `ProviderPage`, `ProviderError`.
+- Shared default registry: `shared/src/providers/registry.ts` registers Ticketmaster; the Express and Edge compositions inject the submitted provider with their respective stores.
+- Ticketmaster adapter: `shared/src/providers/ticketmaster/` (`client.ts`, `mapping.ts`, `index.ts`) — normalizes Discovery API v2 responses; the API key is read from runtime secrets and never logged.
+- Community adapter: `shared/src/providers/submitted/index.ts` — serves approved, upcoming submissions from the injected store; filters by keyword, date, city/country or Haversine radius.
+- Orchestration: `shared/src/services/events.ts` — runs all configured providers in parallel, merges, classifies, filters, sorts, and reports partial failures by provider ID in the `X-Provider-Errors` header.
+- Deduplication: `shared/src/services/deduplication.ts` — `isLikelySameEvent` and `deduplicateEvents`.
 
 ## How deduplication works
 
@@ -29,7 +29,7 @@ The primary listing prefers an event with a ticket URL, then Ticketmaster, then 
 
 ## Data / storage
 
-- No dedup state is stored; merging happens per request. Community submissions live in SQLite (see [submit-an-event-and-admin-review.md](./submit-an-event-and-admin-review.md)).
+- No dedup result state is stored; merging happens per request. Ticketmaster upstream responses have a five-minute persistent Edge cache. Community submissions live in Postgres (see [submit-an-event-and-admin-review.md](./submit-an-event-and-admin-review.md)).
 
 ## Limits and known gaps
 
@@ -46,5 +46,5 @@ The primary listing prefers an event with a ticket URL, then Ticketmaster, then 
 
 1. Implement `EventProvider`, mapping results to `EventEntry` and reading credentials at request time.
 2. Set `source`, `sourceEventId`, and `id` per the ID scheme above.
-3. Register the adapter in `backend/src/providers/registry.ts`; declare provider-specific query parameters in the adapter via `queryKeys`/`parseQuery`.
+3. Add the adapter in `shared/src/providers/`, then compose it in the Express and Edge handlers; declare provider-specific query parameters via `queryKeys`/`parseQuery`.
 4. Add adapter and service tests for mapping, configuration, routing, and failures.

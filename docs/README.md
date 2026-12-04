@@ -1,6 +1,6 @@
 # RaveOrb documentation
 
-Project documentation for RaveOrb — an Expo app for discovering electronic music events and keeping a personal journal of nights, backed by a small Express API.
+Project documentation for RaveOrb — an Expo app for discovering electronic music events and keeping a personal journal of nights, backed by a Supabase Edge Function API (with the Express backend retained temporarily for migration).
 
 ## Core docs
 
@@ -18,7 +18,7 @@ Each covers: what it does for the user, where it lives in the code, data/storage
 - [location-and-city-search.md](./features/location-and-city-search.md) — preset cities, worldwide city search via Open-Meteo, radius searches.
 - [saved-preferences.md](./features/saved-preferences.md) — persisted discovery location(s), favourite styles, radius, and default date range.
 - [event-providers-and-deduplication.md](./features/event-providers-and-deduplication.md) — the provider abstraction and cross-provider duplicate merging.
-- [submit-an-event-and-admin-review.md](./features/submit-an-event-and-admin-review.md) — community submissions, SQLite storage, and approve-first moderation.
+- [submit-an-event-and-admin-review.md](./features/submit-an-event-and-admin-review.md) — community submissions, Postgres storage/RLS, and approve-first moderation.
 - [event-changes-and-cancellations.md](./features/event-changes-and-cancellations.md) — snapshot-based change detection for saved events.
 - [follow-artists-and-alerts.md](./features/follow-artists-and-alerts.md) — follows, suggestions, in-app nearby-artist alerts, the Following filter.
 - [add-to-calendar.md](./features/add-to-calendar.md) — device-calendar entries that track reschedules and cancellations (dev builds).
@@ -28,3 +28,4 @@ Each covers: what it does for the user, where it lives in the code, data/storage
 - [festival-planner.md](./features/festival-planner.md) — offline festival plans with clash detection and a stage grid.
 - [calendar-tab.md](./features/calendar-tab.md) — the month view of saved events and journal Nights.
 - [home-and-navigation.md](./features/home-and-navigation.md) — the Home hub, tab/stack routes, and safe-area conventions.
+- [accounts-and-sign-in.md](./features/accounts-and-sign-in.md) — optional Supabase email-code sign-in, session persistence, and unchanged local data.
