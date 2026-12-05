@@ -14,6 +14,12 @@ RaveOrb is an Expo (React Native) app with a Supabase Edge Function API. The pho
 │  providers: ticketmaster ─► Ticketmaster Discovery API v2         │
 │             submitted    ─► Postgres/RLS                          │
 │  city search ─► Open-Meteo Geocoding API                          │
+└──────────────────────────────────────────────────────────────────┘
+
+┌──────────────── Authenticated account deletion ────────────────┐
+│ Supabase Edge Function (supabase/functions/delete-account)      │
+│  JWT verification ─► Auth user lookup ─► rate limit ─► delete   │
+│  service-role key remains server-side                           │
 └───────────────────────────────────────────────────────────────────┘
 ```
 
@@ -23,13 +29,14 @@ RaveOrb is an Expo (React Native) app with a Supabase Edge Function API. The pho
 - **`screens/`** — screen implementations (`HomeScreen`, `CalendarScreen`, `BeaconScreen`, `FestivalPlannerScreen`, `AdminReviewScreen`, …).
 - **`components/`** — shared UI. `Screen` owns the top safe-area inset and keyboard avoidance; `ScreenHeader` renders in-content headers; `components/home/` holds the Home hero/panels.
 - **`lib/`** — device-local logic and storage: validated AsyncStorage wrappers (`nightsStorage`, `preferencesStorage`, `eventStatusStorage`, `followedArtistsStorage`, `beaconStorage`, `festivalPlannerStorage`, `calendarLinkStorage`, `notInterestedStorage`, `orbitDismissal`), pure logic (`eventDiscovery`, `raveCalendar`, `tasteProfile`, `homeRecommendations`, `orbit`, `beacon`, `festivalPlanner`, `eventChanges`, `artistMatching`), and dev sample data (`sampleNights`, `sampleEvent`, `sampleFestival`).
-- **Auth** — `lib/supabase.ts` owns the public Supabase client and session storage; `lib/auth.tsx` provides optional auth state app-wide from the root layout. Native `AppState` controls token auto-refresh. Web static rendering uses inert auth storage when no `window` exists. `app/sign-in.tsx` exposes the sign-in route, implemented by `screens/SignInScreen.tsx`.
+- **Auth** — `lib/supabase.ts` owns the public Supabase client and session storage; `lib/auth.tsx` provides optional auth state, sign-out, and account deletion app-wide from the root layout. Native `AppState` controls token auto-refresh. Web static rendering uses inert auth storage when no `window` exists. `app/sign-in.tsx` exposes the sign-in route, implemented by `screens/SignInScreen.tsx`; `localDataDeletion.ts` allow-lists the device data that optional account-deletion erasure may remove.
 - **`services/`** — backend access and device integrations: `eventsApi` (base URL + requests), `eventsRepository` (API vs. bundled mock catalog, response validation), `locationsApi`, `submissionsApi`, `artistAlertsService`, `eventChangesService`, `calendarService` (expo-calendar), `calendarBackfill`, `linkedEvents`, `orbitEvents`.
 - **`data/`** — bundled development event catalog (used only when the API URL is unset); **`theme/`** — colors, spacing, tokens; **`types/`** — frontend models (`types/event.ts` is kept in sync with `shared/src/types/index.ts`).
 
 ## Backend (Supabase Edge Function)
 
 - **`supabase/functions/api/handler.ts`** — the Fetch `Request`/`Response` implementation of all `/api` routes, retaining the existing response bodies, status codes, pagination headers, and CORS exposure. `store.ts` adapts the submission contract to PostgREST and `persistence.ts` owns the persistent Ticketmaster cache/rate-limit calls.
+- **`supabase/functions/delete-account/handler.ts`** — a separate JWT-verified, POST-only function. It verifies the bearer JWT at Supabase Auth, rate-limits `delete-account:<user.id>` through the existing database function, and deletes exactly that caller with the service-role key. Fetch and environment access are injected for unit testing. The request body is ignored.
 - **`shared/src/`** — runtime-neutral providers, types, event orchestration, deduplication, classification, geocoding, statistics, and submission/change validation. Both Express and Edge Functions consume this code.
 - **`supabase/migrations/`** — the private `submissions`, `edge_cache`, and `submission_rate_limits` tables. RLS is enabled; only Edge Functions use the service role to bypass it.
 - **`backend/`** — temporary Express compatibility deployment and its SQLite adapter. Remove it after production parity, data migration, and frontend cutover verification.
@@ -67,13 +74,13 @@ Without `EXPO_PUBLIC_API_BASE_URL`, the app runs in **mock mode** on the bundled
 
 - The only stored account data on the device is the Supabase session token set. Sign-in uses a six-digit email OTP and a Resend-delivered template containing `{{ .Token }}`.
 - Sign-out uses local scope. It ends the session on this installation but does not revoke other-device sessions or remove the account.
-- Existing journals, preferences, statuses, follows, plans, calendar links, photos, and other RaveOrb records remain device-local and unchanged. This sign-in change does not provide cloud synchronization or backup.
+- Existing journals, preferences, statuses, follows, plans, calendar links, photos, and other RaveOrb records remain device-local unless account deletion explicitly selects device erasure. This change does not provide cloud synchronization or backup.
 
 **Backend:**
 
 - Supabase Postgres `submissions` table: community submissions and review/event-change state. RLS is on and no client-facing policy exposes it; the Edge Function uses the service role. Submitter email is stored but never exposed publicly.
 - Supabase `edge_cache`: five-minute Ticketmaster responses. `submission_rate_limits`: atomic five-per-hour buckets. Geocoding still has a short-lived process cache; Edge results additionally benefit from HTTP caching/CDN behavior.
-- The backend stores **no** user accounts, journals, or statuses.
+- The backend stores **no** journals or statuses. Supabase Auth stores optional account identities; the separate deletion function removes only the authenticated user and relies on Supabase account cascades for any future associated backup.
 
 ## Environment variables (names only — values live in `.env` files, never in docs or source)
 

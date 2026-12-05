@@ -259,6 +259,7 @@ test("auth provider signs out the local session only", async () => {
   const { AuthProvider } = load("lib/auth.tsx", {
     "./supabase": { isSupabaseConfigured: true, supabase: { auth } },
     "./lastEmailStorage": { lastEmailStorage: remembered },
+    "./localDataDeletion": { eraseLocalRaveOrbData: async () => {} },
     react: {
       createContext: () => ({ Provider: "AuthProvider" }),
       useContext: () => null,
@@ -273,9 +274,174 @@ test("auth provider signs out the local session only", async () => {
   assert.equal(await remembered.get(), "person@example.test");
 });
 
+test("account deletion errors map to safe, actionable messages", () => {
+  const {
+    FunctionsFetchError,
+    FunctionsHttpError,
+    FunctionsRelayError,
+  } = require("@supabase/supabase-js");
+  const { accountDeletionErrorMessage } = load("lib/auth.tsx", {
+    "./supabase": { isSupabaseConfigured: false, supabase: null },
+    "./lastEmailStorage": { lastEmailStorage: {} },
+    "./localDataDeletion": { eraseLocalRaveOrbData: async () => {} },
+    react: {
+      createContext: () => ({ Provider: "AuthProvider" }),
+      useContext: () => null,
+      useEffect: () => {},
+      useMemo: (factory) => factory(),
+      useState: (initial) => [initial, () => {}],
+    },
+  });
+
+  assert.equal(
+    accountDeletionErrorMessage(new FunctionsHttpError(new Response(null, { status: 401 }))),
+    "Your session expired. Sign in again and retry.",
+  );
+  assert.equal(
+    accountDeletionErrorMessage(new FunctionsHttpError(new Response(null, { status: 429 }))),
+    "Too many attempts. Please wait and try again.",
+  );
+  assert.equal(
+    accountDeletionErrorMessage(new FunctionsFetchError(new Error("offline"))),
+    "Could not connect. Check your network and try again.",
+  );
+  assert.equal(
+    accountDeletionErrorMessage(new FunctionsRelayError({ region: "test" })),
+    "Could not connect. Check your network and try again.",
+  );
+  assert.equal(
+    accountDeletionErrorMessage(new FunctionsHttpError(new Response(null, { status: 500 }))),
+    "Account deletion failed. Please try again.",
+  );
+  assert.equal(
+    accountDeletionErrorMessage(new Error("private service error")),
+    "Account deletion failed. Please try again.",
+  );
+});
+
+async function renderAccountActions(options = {}) {
+  const events = [];
+  const session = { access_token: "jwt", user: { id: "user-123" } };
+  const client = {
+    functions: {
+      async invoke(name, init) {
+        events.push(["invoke", name, init]);
+        if (options.invokeError) return { data: null, error: options.invokeError };
+        return { data: { deleted: true }, error: null };
+      },
+    },
+    auth: {
+      async signOut(init) {
+        events.push(["signOut", init]);
+        if (options.signOutThrows) throw new Error("session cleanup failed");
+        return { error: options.signOutError ?? null };
+      },
+    },
+  };
+  const { AuthProvider } = load("lib/auth.tsx", {
+    "./supabase": { isSupabaseConfigured: true, supabase: client },
+    "./lastEmailStorage": {
+      lastEmailStorage: { async clear() { events.push(["clearEmail"]); } },
+    },
+    "./localDataDeletion": {
+      eraseLocalRaveOrbData: async () => { events.push(["eraseLocal"]); },
+    },
+    react: {
+      createContext: () => ({ Provider: "AuthProvider" }),
+      useContext: () => null,
+      useEffect: () => {},
+      useMemo: (factory) => factory(),
+      useState: (() => {
+        let index = 0;
+        return (initial) => {
+          const current = index++ === 0 ? session : initial;
+          return [current, () => {}];
+        };
+      })(),
+    },
+  });
+  return {
+    actions: AuthProvider({ children: "content" }).props.value,
+    events,
+  };
+}
+
+test("account deletion changes local state only after the remote delete succeeds", async () => {
+  const keepLocal = await renderAccountActions();
+  await keepLocal.actions.deleteAccount(false);
+  assert.deepEqual(keepLocal.events, [
+    ["invoke", "delete-account", { method: "POST" }],
+    ["clearEmail"],
+    ["signOut", { scope: "local" }],
+  ]);
+
+  const eraseLocal = await renderAccountActions({ signOutThrows: true });
+  await assert.doesNotReject(eraseLocal.actions.deleteAccount(true));
+  assert.deepEqual(eraseLocal.events, [
+    ["invoke", "delete-account", { method: "POST" }],
+    ["eraseLocal"],
+    ["clearEmail"],
+    ["signOut", { scope: "local" }],
+  ]);
+});
+
+test("account deletion failure leaves local data, remembered email, and session unchanged", async () => {
+  const { FunctionsHttpError } = require("@supabase/supabase-js");
+  const failure = await renderAccountActions({
+    invokeError: new FunctionsHttpError(new Response(null, { status: 500 })),
+  });
+  await assert.rejects(
+    failure.actions.deleteAccount(true),
+    /Account deletion failed\. Please try again\./,
+  );
+  assert.deepEqual(failure.events, [
+    ["invoke", "delete-account", { method: "POST" }],
+  ]);
+});
+
+test("local erase removes only RaveOrb keys, prefix records, and managed photos", async () => {
+  const removed = [];
+  const deletions = [];
+  class Directory {
+    constructor(...parts) {
+      this.parts = parts;
+      this.exists = true;
+    }
+    delete() { deletions.push(this.parts); }
+  }
+  const { eraseLocalRaveOrbData } = load("lib/localDataDeletion.ts", {
+    "@react-native-async-storage/async-storage": {
+      async getAllKeys() {
+        return [
+          "raveorb.nights.v1",
+          "raveorb.preferences.v1",
+          "raveorb.festival-plan.v1.event-1",
+          "raveorb.night-of.v1.event-2",
+          "raveorb.auth.last-email.v1",
+          "other-app-key",
+        ];
+      },
+      async multiRemove(keys) { removed.push(...keys); },
+    },
+    "expo-file-system": { Directory, Paths: { document: "document" } },
+    "react-native": { Platform: { OS: "ios" } },
+  });
+
+  await eraseLocalRaveOrbData();
+  assert.deepEqual(removed.sort(), [
+    "raveorb.festival-plan.v1.event-1",
+    "raveorb.night-of.v1.event-2",
+    "raveorb.nights.v1",
+    "raveorb.preferences.v1",
+  ]);
+  assert.deepEqual(deletions, [["document", "night-photos"]]);
+});
+
 test("unconfigured auth provider is signed out, settled, and inert", async () => {
   const { AuthProvider } = load("lib/auth.tsx", {
     "./supabase": { isSupabaseConfigured: false, supabase: null },
+    "./lastEmailStorage": { lastEmailStorage: {} },
+    "./localDataDeletion": { eraseLocalRaveOrbData: async () => {} },
     react: {
       createContext: () => ({ Provider: "AuthProvider" }),
       useContext: () => null,
@@ -523,7 +689,8 @@ function renderMyRaveOrb(auth) {
     "expo-router": { router: { push() {} }, useFocusEffect() {} },
     "react-native": {
       ActivityIndicator: "ActivityIndicator", Pressable: "Pressable", ScrollView: "ScrollView",
-      Switch: "Switch", Text: "Text", View: "View", StyleSheet: { create: (styles) => styles },
+      Modal: "Modal", Switch: "Switch", Text: "Text", TextInput: "TextInput", View: "View",
+      StyleSheet: { create: (styles) => styles },
     },
     "@expo/vector-icons": { Ionicons: component },
     "../components/ArtistLinks": {}, "../components/FriendLinks": {},
@@ -581,6 +748,113 @@ test("My RaveOrb offers sign-in signed out and account sign-out signed in", () =
   const button = findElements(signedIn, (element) => element.props?.label === "Sign out")[0];
   button.props.onPress();
   assert.equal(signOuts, 1);
+});
+
+function renderInteractiveMyRaveOrb(auth) {
+  const states = [];
+  let stateIndex = 0;
+  const component = () => null;
+  const screen = load("screens/MyRaveOrbScreen.tsx", {
+    react: {
+      useCallback: (fn) => fn,
+      useMemo: (fn) => fn(),
+      useRef: (initial) => ({ current: initial }),
+      useState(initial) {
+        const index = stateIndex++;
+        if (!(index in states)) states[index] = initial;
+        return [states[index], (next) => {
+          states[index] = typeof next === "function" ? next(states[index]) : next;
+        }];
+      },
+    },
+    "expo-router": { router: { push() {} }, useFocusEffect() {} },
+    "react-native": {
+      ActivityIndicator: "ActivityIndicator", Pressable: "Pressable", ScrollView: "ScrollView",
+      Modal: "Modal", Switch: "Switch", Text: "Text", TextInput: "TextInput", View: "View",
+      StyleSheet: { create: (styles) => styles },
+    },
+    "@expo/vector-icons": { Ionicons: component },
+    "../components/ArtistLinks": {}, "../components/FriendLinks": {},
+    "../components/EmptyState": { EmptyState: component },
+    "../components/Screen": { Screen: component },
+    "../components/ScreenHeader": { ScreenHeader: component },
+    "../lib/auth": { useAuth: () => auth },
+    "../lib/eventFormatting": {}, "../lib/discoveryLocation": {}, "../lib/formatCurrency": {},
+    "../lib/navigation": {}, "../lib/nightStats": {
+      calculateProfileStats: () => ({ years: [], stats: {} }),
+      calculateNightStats: () => ({}),
+    },
+    "../lib/nightsStorage": {}, "../lib/sampleNights": {}, "../lib/sampleFestival": {},
+    "../lib/festivalPlannerStorage": {}, "../lib/showAlert": {}, "../lib/beaconDevOverrides": {
+      useBeaconDevOverrides: () => ({ forceWindow: false, forceAfterEvent: false }),
+      setBeaconDevOverride() {},
+    },
+    "../services/eventsRepository": {}, "../theme/colors": { colors: {} },
+    "../theme/spacing": { spacing: { sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } },
+  });
+  const previous = global.__DEV__;
+  global.__DEV__ = false;
+  return {
+    render() {
+      stateIndex = 0;
+      return screen.default();
+    },
+    restore() {
+      if (previous === undefined) delete global.__DEV__;
+      else global.__DEV__ = previous;
+    },
+  };
+}
+
+test("account deletion confirmation requires DELETE and erases data only when selected", async () => {
+  for (const eraseSelected of [false, true]) {
+    const deletions = [];
+    const harness = renderInteractiveMyRaveOrb({
+      configured: true,
+      user: { email: "person@example.test" },
+      loading: false,
+      signOut: async () => {},
+      deleteAccount: async (erase) => { deletions.push(erase); },
+    });
+    try {
+      const open = findElements(harness.render(), (element) =>
+        element.props?.label === "Delete account")[0];
+      open.props.onPress();
+
+      let tree = harness.render();
+      const checkbox = elementByLabel(tree, "Also erase RaveOrb data on this device");
+      assert.equal(checkbox.props.accessibilityState.checked, false);
+      const confirm = findElements(tree, (element) =>
+        element.props?.label === "Permanently delete account")[0];
+      assert.equal(confirm.props.disabled, true);
+
+      const confirmation = elementByLabel(tree, "Type DELETE to confirm account deletion");
+      confirmation.props.onChangeText("delete");
+      tree = harness.render();
+      assert.equal(findElements(tree, (element) =>
+        element.props?.label === "Permanently delete account")[0].props.disabled, true);
+      confirmation.props.onChangeText(" DELETE ");
+      tree = harness.render();
+      assert.equal(findElements(tree, (element) =>
+        element.props?.label === "Permanently delete account")[0].props.disabled, false);
+
+      if (eraseSelected) {
+        checkbox.props.onPress();
+        tree = harness.render();
+        assert.equal(
+          elementByLabel(tree, "Also erase RaveOrb data on this device")
+            .props.accessibilityState.checked,
+          true,
+        );
+      }
+      findElements(tree, (element) =>
+        element.props?.label === "Permanently delete account")[0].props.onPress();
+      await flushPromises();
+      assert.deepEqual(deletions, [eraseSelected]);
+    } finally {
+      harness.restore();
+    }
+  }
 });
 
 test("sign-in route is a thin export and Screen owns the top edge", () => {

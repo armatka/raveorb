@@ -3,8 +3,9 @@
 ## Next steps
 
 1. **Finish the Supabase backend cutover.** Run the new Edge/Postgres suites in CI, deploy with function secrets, export SQLite submissions, switch the frontend base URL, and verify parity before deleting `backend/`. Then replace the temporary admin bearer token with Supabase Auth + admin role claims.
-2. **Accounts and private backup, with in-app account deletion.** Optional sign-in; encrypted/private backup of device data (Nights, statuses, preferences, follows, plans) so a lost phone doesn't mean a lost journal. Account deletion must be available in the app and remove the backup.
-   - A Supabase Edge Function will verify the caller's JWT and use the service-role key server-side to delete only that authenticated user; My RaveOrb will expose a confirmed destructive action. The deletion flow must clear the locally remembered sign-in email as well as the account's remote backup. **In-app account deletion must ship before App Store submission.**
+2. **Accounts and private backup.** Optional sign-in and encrypted/private backup of device data (Nights, statuses, preferences, follows, plans) are planned so a lost phone doesn't mean a lost journal.
+   - In-app account deletion is implemented before backup ships: a JWT-verified Edge Function deletes only the authenticated caller, rate limits attempts, and clears the remembered sign-in email. Device data remains unless the user explicitly selects local erasure.
+   - When cloud backup is added, the account-deletion flow must also delete that backup.
 3. **Opt-in community stats.** Aggregate, anonymized scene stats (e.g. busiest nights, popular styles per city) built only from users who opt in; anonymous contributions allowed — see [decisions.md](./decisions.md).
 
 ## Later ideas

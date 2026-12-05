@@ -23,3 +23,6 @@ inspector_port = 8083
 
 [functions.api]
 verify_jwt = false
+
+[functions.delete-account]
+verify_jwt = true
