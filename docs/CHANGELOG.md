@@ -2,6 +2,12 @@
 
 Newest first. One entry per merged feature, built from `git log --merges --oneline`. Two features landed as direct commits to the integration branch and are marked *(direct commit)*.
 
+## 2026-12-04 — In-app account deletion
+
+- Add a separate JWT-verified Supabase Edge Function that authenticates, rate-limits, and permanently deletes only the signed-in caller.
+- Add a destructive My RaveOrb confirmation with a `DELETE` typing gate and default-off optional erasure of RaveOrb-owned device data and managed photos.
+- Preserve local data, remembered email, and session state on failure; on success clear remembered email and local session state after optional device cleanup.
+
 ## 2026-11-27 — Optional email code sign-in
 
 - Add optional Supabase Auth sign-in with a six-digit email OTP, persisted sessions, resend cooldown, native token-refresh lifecycle handling, and local-scoped sign-out.

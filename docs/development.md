@@ -23,6 +23,14 @@ supabase functions serve api --env-file supabase/functions/api/.env
 
 The API is served at `http://127.0.0.1:54321/functions/v1/api/...`; health check: `GET http://127.0.0.1:54321/functions/v1/api/health`. Supabase supplies `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` automatically inside Edge Functions.
 
+Serve the account-deletion function separately when testing the authenticated flow:
+
+```sh
+supabase functions serve delete-account
+```
+
+It is available at `http://127.0.0.1:54321/functions/v1/delete-account` and has gateway JWT verification enabled in `supabase/config.toml`.
+
 ## Verify against the hosted Supabase project (no Docker needed)
 
 The hosted workflow does not require `supabase start`. Link the project, apply the migrations, set secrets from the ignored function env file, and deploy:
@@ -32,6 +40,7 @@ supabase link --project-ref <project-ref>
 supabase db push
 supabase secrets set --env-file supabase/functions/api/.env
 supabase functions deploy api
+supabase functions deploy delete-account
 ```
 
 Then set the frontend base URL in the ignored `frontend/.env`:
@@ -75,7 +84,7 @@ npm test                      # tsx --test tests/*.test.ts
 npm run build                 # also serves as the backend typecheck
 
 # Shared + Supabase
-deno test --allow-env supabase/functions/api/handler_test.ts
+deno test --allow-env supabase/functions/api/handler_test.ts supabase/functions/delete-account/handler_test.ts
 supabase test db
 
 # Frontend

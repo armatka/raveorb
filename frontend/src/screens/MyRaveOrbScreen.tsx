@@ -1,7 +1,17 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
 import { openArtist } from "../components/ArtistLinks";
 import { EmptyState } from "../components/EmptyState";
@@ -28,7 +38,7 @@ import type { Night } from "../types/Night";
 import type { EventEntry } from "../types/event";
 
 export default function MyRaveOrbScreen() {
-  const { configured, user, loading: authLoading, signOut } = useAuth();
+  const { configured, user, loading: authLoading, signOut, deleteAccount } = useAuth();
   const [nights, setNights] = useState<Night[]>([]);
   const [events, setEvents] = useState<EventEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -44,6 +54,11 @@ export default function MyRaveOrbScreen() {
   const [festivalPlansError, setFestivalPlansError] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState("");
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [eraseDeviceData, setEraseDeviceData] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteAccountError, setDeleteAccountError] = useState("");
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -123,6 +138,34 @@ export default function MyRaveOrbScreen() {
       setSigningOut(false);
     }
   };
+  const openDeleteDialog = () => {
+    setEraseDeviceData(false);
+    setDeleteConfirmation("");
+    setDeleteAccountError("");
+    setDeleteDialogOpen(true);
+  };
+  const closeDeleteDialog = () => {
+    if (deletingAccount) return;
+    setDeleteDialogOpen(false);
+    setEraseDeviceData(false);
+    setDeleteConfirmation("");
+    setDeleteAccountError("");
+  };
+  const deletePermanently = async () => {
+    if (deletingAccount || deleteConfirmation.trim() !== "DELETE") return;
+    setDeletingAccount(true);
+    setDeleteAccountError("");
+    try {
+      await deleteAccount(eraseDeviceData);
+      setDeleteDialogOpen(false);
+    } catch (error) {
+      setDeleteAccountError(error instanceof Error
+        ? error.message
+        : "Account deletion failed. Please try again.");
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
 
   return (
     <Screen edges={["left", "right", "bottom"]} scrollable contentContainerStyle={styles.content}>
@@ -133,12 +176,69 @@ export default function MyRaveOrbScreen() {
       {!configured ? <InfoRow label="Sign in" value="Unavailable" /> : authLoading ? <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" /> : user ? (
         <>
           <InfoRow label="Account" value={user.email ?? "Signed in"} accessibilityLabel={`Signed in as ${user.email ?? "your account"}`} />
-          <Action label={signingOut ? "Signing out…" : "Sign out"} icon="log-out-outline" onPress={() => { void signOutLocally(); }} disabled={signingOut} />
+          <Action label={signingOut ? "Signing out…" : "Sign out"} icon="log-out-outline" onPress={() => { void signOutLocally(); }} disabled={signingOut || deletingAccount} />
+          <Action label="Delete account" icon="trash-outline" destructive onPress={openDeleteDialog} disabled={signingOut || deletingAccount} />
           {signOutError ? <Text style={styles.accountError} accessibilityLiveRegion="polite">{signOutError}</Text> : null}
         </>
       ) : (
         <InfoRow label="Sign in" value="Optional" onPress={() => router.push("/sign-in")} accessibilityLabel="Sign in" />
       )}
+      <Modal
+        visible={deleteDialogOpen && configured && Boolean(user)}
+        transparent
+        animationType="slide"
+        onRequestClose={closeDeleteDialog}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.deleteDialog} accessibilityViewIsModal>
+            <Text style={styles.deleteTitle}>Delete your account?</Text>
+            <Text style={styles.modalBody}>
+              This permanently deletes your RaveOrb account and sign-in, plus any future cloud backup.
+            </Text>
+            <Text style={styles.modalBody}>
+              Everything on this device stays unless you tick the box below.
+            </Text>
+            <Pressable
+              onPress={() => setEraseDeviceData((value) => !value)}
+              disabled={deletingAccount}
+              style={styles.eraseOption}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: eraseDeviceData, disabled: deletingAccount }}
+              accessibilityLabel="Also erase RaveOrb data on this device"
+            >
+              <Ionicons
+                name={eraseDeviceData ? "checkbox-outline" : "square-outline"}
+                size={22}
+                color={eraseDeviceData ? colors.error : colors.textSecondary}
+              />
+              <Text style={styles.eraseOptionText}>Also erase RaveOrb data on this device</Text>
+            </Pressable>
+            <Text style={styles.modalBody}>Type DELETE to confirm. This cannot be undone.</Text>
+            <TextInput
+              value={deleteConfirmation}
+              onChangeText={setDeleteConfirmation}
+              editable={!deletingAccount}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              style={styles.confirmationInput}
+              accessibilityLabel="Type DELETE to confirm account deletion"
+            />
+            {deleteAccountError
+              ? <Text style={styles.accountError} accessibilityLiveRegion="polite">{deleteAccountError}</Text>
+              : null}
+            <View style={styles.deleteActions}>
+              <Action label="Cancel" icon="close" onPress={closeDeleteDialog} disabled={deletingAccount} />
+              <Action
+                label={deletingAccount ? "Deleting account…" : "Permanently delete account"}
+                icon="trash-outline"
+                destructive
+                onPress={() => { void deletePermanently(); }}
+                disabled={deletingAccount || deleteConfirmation.trim() !== "DELETE"}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
       <InfoRow label="Preferences" value="Manage saved settings" onPress={() => router.push("/preferences")} accessibilityLabel="Open Preferences" />
       <InfoRow label="Following" value="Artists you follow" onPress={() => router.push("/following")} accessibilityLabel="Open Following" />
       <InfoRow label="Orbit" value="Your year in Nights" onPress={() => router.push("/orbit")} accessibilityLabel="Open Orbit" />
@@ -257,7 +357,7 @@ function Metric({ label, value }: { label: string; value: string }) { return <Vi
 function InfoRow({ label, value, onPress, accessibilityLabel }: { label: string; value: string; onPress?: () => void; accessibilityLabel?: string }) {
   return <Pressable style={styles.infoRow} onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "link" : undefined} accessibilityLabel={onPress ? accessibilityLabel ?? `View artist ${value}` : undefined}><Text style={styles.infoLabel}>{label}</Text><Text style={[styles.infoValue, onPress && styles.linkText]}>{value}</Text>{onPress ? <Ionicons name="chevron-forward" size={16} color={colors.secondary} /> : null}</Pressable>;
 }
-function Action({ label, icon, onPress, disabled }: { label: string; icon: keyof typeof Ionicons.glyphMap; onPress: () => void; disabled?: boolean }) { return <Pressable onPress={onPress} disabled={disabled} style={[styles.action, disabled && styles.actionDisabled]} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }}><Ionicons name={icon} size={18} color={colors.background} /><Text style={styles.actionText}>{label}</Text></Pressable>; }
+function Action({ label, icon, onPress, disabled, destructive = false }: { label: string; icon: keyof typeof Ionicons.glyphMap; onPress: () => void; disabled?: boolean; destructive?: boolean }) { return <Pressable onPress={onPress} disabled={disabled} style={[styles.action, destructive && styles.destructiveAction, disabled && styles.actionDisabled]} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }}><Ionicons name={icon} size={18} color={destructive ? colors.error : colors.background} /><Text style={[styles.actionText, destructive && styles.destructiveActionText]}>{label}</Text></Pressable>; }
 
 const styles = StyleSheet.create({
   content: { width: "100%", maxWidth: 800, alignSelf: "center", paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl * 2 },
@@ -296,7 +396,17 @@ const styles = StyleSheet.create({
   emptyActions: { gap: spacing.sm },
   accountError: { color: colors.error, fontSize: 12, lineHeight: 18, marginTop: spacing.sm },
   action: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm, paddingHorizontal: spacing.lg, backgroundColor: colors.primary, borderRadius: 8 },
+  destructiveAction: { backgroundColor: colors.surfaceAlt, borderColor: colors.error, borderWidth: 1 },
+  destructiveActionText: { color: colors.error },
   actionDisabled: { opacity: 0.4 },
   actionText: { color: colors.background, fontWeight: "700", fontSize: 12 },
+  modalOverlay: { flex: 1, justifyContent: "center", padding: spacing.lg, backgroundColor: "rgba(0, 0, 0, 0.75)" },
+  deleteDialog: { width: "100%", maxWidth: 520, alignSelf: "center", padding: spacing.lg, gap: spacing.md, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.backgroundElevated },
+  deleteTitle: { color: colors.text, fontSize: 22, fontWeight: "700" },
+  modalBody: { color: colors.textSecondary, fontSize: 13, lineHeight: 20 },
+  eraseOption: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingVertical: spacing.sm },
+  eraseOptionText: { color: colors.text, flex: 1, fontSize: 13, fontWeight: "600" },
+  confirmationInput: { minHeight: 48, paddingHorizontal: spacing.md, color: colors.text, borderWidth: 1, borderColor: colors.border, borderRadius: 8, backgroundColor: colors.surface, fontSize: 15, fontWeight: "700" },
+  deleteActions: { gap: spacing.sm },
   sampleActions: { gap: spacing.sm },
 });
