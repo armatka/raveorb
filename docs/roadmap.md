@@ -1,5 +1,7 @@
 # Roadmap
 
+For what must be true before App Store release, see [launch-checklist.md](./launch-checklist.md).
+
 ## Next steps
 
 1. **Finish the Supabase backend cutover.** Run the new Edge/Postgres suites in CI, deploy with function secrets, export SQLite submissions, switch the frontend base URL, and verify parity before deleting `backend/`. Then replace the temporary admin bearer token with Supabase Auth + admin role claims.

@@ -9,6 +9,7 @@ Project documentation for RaveOrb — an Expo app for discovering electronic mus
 - [decisions.md](./decisions.md) — the decision log: what was chosen (or rejected) and why.
 - [CHANGELOG.md](./CHANGELOG.md) — one entry per merged feature, newest first.
 - [roadmap.md](./roadmap.md) — next steps (Supabase, accounts and backup, community stats) and later ideas.
+- [launch-checklist.md](./launch-checklist.md) — everything between the development build and the App Store, with status.
 
 ## Feature docs (`features/`)
 
