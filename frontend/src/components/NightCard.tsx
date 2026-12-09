@@ -63,7 +63,7 @@ export function NightCard({ night, layout = "timeline", showConnector = true }: 
         </View>
         </Pressable>
         {night.artistsSeen.length > 0 ? <View style={styles.artistLinks}><ArtistLinks names={night.artistsSeen} compact /></View> : null}
-        {night.friends.length > 0 ? <View style={styles.artistLinks}><FriendLinks names={night.friends} compact /></View> : null}
+        {night.friends.length > 0 ? <View style={styles.artistLinks}><FriendLinks friends={night.friends} compact /></View> : null}
         <Pressable onPress={() => router.push({ pathname: "/night/[id]", params: { id: night.id } })} style={styles.bottomRow} accessibilityRole="button" accessibilityLabel={`Open ${night.eventName} details`}>
           <View style={styles.metadataRow}>
             <Ionicons name="images-outline" size={13} color={colors.muted} />

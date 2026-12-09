@@ -1,9 +1,11 @@
 import { normalizeArtistName, splitLineupNames } from "./artistResolver";
 import type { Night, CurrencyCode } from "../types/Night";
 import type { EventEntry } from "../types/event";
+import { friendDisplayName, friendMatchKey } from "./nightPeople";
 
 type Count = { label: string; value: number };
 type Spend = { currency: CurrencyCode; total: number };
+type OrbitNight = Pick<Night, "id" | "eventName" | "date" | "rating">;
 
 export type OrbitData = {
   year: string;
@@ -16,12 +18,12 @@ export type OrbitData = {
   favouriteStyle: Count | null;
   busiestMonth: Count | null;
   longestWeekendStreak: number | null;
-  highestRatedNight: Night | null;
+  highestRatedNight: OrbitNight | null;
   favouriteMoment: string | null;
   topFriends: Count[] | null;
   spending: Spend[] | null;
-  firstNight: Night;
-  lastNight: Night;
+  firstNight: OrbitNight;
+  lastNight: OrbitNight;
 };
 
 const compareText = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
@@ -60,6 +62,38 @@ function counts(nights: Night[], select: (night: Night) => string[], keyOf = nor
   return [...result.values()].sort((a, b) => b.value - a.value || compareText(keyOf(a.label), keyOf(b.label)) || compareText(a.label, b.label));
 }
 
+function friendCounts(nights: Night[]): Count[] {
+  const result = new Map<string, Count>();
+  for (const night of nights) {
+    const seen = new Set<string>();
+    for (const friend of night.friends) {
+      const key = friendMatchKey(friend);
+      const label = friendDisplayName(friend);
+      if (!key || !label || seen.has(key)) continue;
+      seen.add(key);
+      const existing = result.get(key);
+      if (existing) {
+        existing.value += 1;
+        if (compareText(label, existing.label) < 0) existing.label = label;
+      } else {
+        result.set(key, { label, value: 1 });
+      }
+    }
+  }
+  return [...result.values()].sort((a, b) =>
+    b.value - a.value || compareText(a.label.toLocaleLowerCase(), b.label.toLocaleLowerCase()) || compareText(a.label, b.label),
+  );
+}
+
+function orbitNight(night: Night): OrbitNight {
+  return {
+    id: night.id,
+    eventName: night.eventName,
+    date: night.date,
+    rating: night.rating,
+  };
+}
+
 function weekendStreak(nights: Night[]): number | null {
   const weekends = new Set<number>();
   for (const night of nights) {
@@ -87,7 +121,7 @@ export function buildOrbit(nights: Night[], year: string, events: EventEntry[] =
   const artists = counts(scoped, (night) => night.artistsSeen.flatMap(splitLineupNames), normalizeArtistName);
   const venues = counts(scoped, (night) => [night.venueName]);
   const cities = counts(scoped, (night) => [night.city]);
-  const friends = counts(scoped, (night) => night.friends);
+  const friends = friendCounts(scoped);
   const eventById = new Map(events.map((event) => [event.id, event]));
   const styles = counts(scoped, (night) => {
     const style = night.sourceEventId ? eventById.get(night.sourceEventId)?.raveOrbCategory : undefined;
@@ -108,9 +142,12 @@ export function buildOrbit(nights: Night[], year: string, events: EventEntry[] =
     topArtists: artists.slice(0, 5).length ? artists.slice(0, 5) : null,
     topVenues: venues.slice(0, 3).length ? venues.slice(0, 3) : null,
     favouriteStyle: styles[0] ?? null, busiestMonth: months[0] ?? null, longestWeekendStreak: weekendStreak(scoped),
-    highestRatedNight, favouriteMoment: highestRatedNight?.favoriteMoment.trim() || null,
+    highestRatedNight: highestRatedNight ? orbitNight(highestRatedNight) : null,
+    favouriteMoment: highestRatedNight?.favoriteMoment.trim() || null,
     topFriends: friends.slice(0, 3).length ? friends.slice(0, 3) : null,
-    spending: spending.length ? spending : null, firstNight: scoped[0], lastNight: scoped[scoped.length - 1],
+    spending: spending.length ? spending : null,
+    firstNight: orbitNight(scoped[0]),
+    lastNight: orbitNight(scoped[scoped.length - 1]),
   };
 }
 

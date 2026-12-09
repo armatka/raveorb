@@ -1,9 +1,11 @@
 import type { CurrencyCode, Night } from "../types/Night";
 import type { EventEntry } from "../types/event";
+import { friendDisplayName, friendMatchKey } from "./nightPeople";
 
 export type NightChartItem = {
   label: string;
   value: number;
+  friendKey?: string;
 };
 
 export type SpendSummary = {
@@ -28,7 +30,7 @@ export type NightStats = {
   mostVisitedVenue: NightChartItem | null;
   mostFrequentCity: NightChartItem | null;
   mostFrequentFriend: NightChartItem | null;
-  highestRatedNight: Night | null;
+  highestRatedNight: Pick<Night, "id" | "eventName" | "rating" | "venueName" | "date"> | null;
   busiestMonth: NightChartItem | null;
   nightsByMonth: NightChartItem[];
   nightsByCity: NightChartItem[];
@@ -99,8 +101,31 @@ function countNightNameLists(nights: Night[], select: (night: Night) => string[]
   return [...counts.values()].sort((first, second) => second.count - first.count || first.label.localeCompare(second.label));
 }
 
-function chartItems(counts: NameCount[]): NightChartItem[] {
-  return counts.map(({ label, count }) => ({ label, value: count }));
+function countNightFriends(nights: Night[]): (NameCount & { friendKey: string })[] {
+  const counts = new Map<string, NameCount & { friendKey: string }>();
+  for (const night of nights) {
+    const seenThisNight = new Set<string>();
+    for (const friend of night.friends) {
+      const key = friendMatchKey(friend);
+      const label = friendDisplayName(friend);
+      if (!key || seenThisNight.has(key)) continue;
+      seenThisNight.add(key);
+      const existing = counts.get(key);
+      if (existing) existing.count += 1;
+      else counts.set(key, { label, count: 1, friendKey: key });
+    }
+  }
+  return [...counts.values()].sort((first, second) =>
+    second.count - first.count || first.friendKey.localeCompare(second.friendKey),
+  );
+}
+
+function chartItems(counts: (NameCount & { friendKey?: string })[]): NightChartItem[] {
+  return counts.map(({ label, count, friendKey }) => ({
+    label,
+    value: count,
+    ...(friendKey ? { friendKey } : {}),
+  }));
 }
 
 function monthKey(dateValue: string): string | null {
@@ -165,7 +190,7 @@ export function calculateNightStats(
     .map((night) => night.rating)
     .filter((rating) => Number.isFinite(rating) && rating >= 1 && rating <= 5);
   const artists = countNightNameLists(scopedNights, (night) => night.artistsSeen);
-  const friends = countNightNameLists(scopedNights, (night) => night.friends);
+  const friends = countNightFriends(scopedNights);
   const venues = countNightNames(scopedNights, (night) => night.venueName);
   const cities = countNightNames(scopedNights, (night) => night.city);
   const monthlyCounts = new Map<string, number>();
@@ -216,15 +241,24 @@ export function calculateNightStats(
     mostSeenArtist: artists[0] ? { label: artists[0].label, value: artists[0].count } : null,
     mostVisitedVenue: venues[0] ? { label: venues[0].label, value: venues[0].count } : null,
     mostFrequentCity: cities[0] ? { label: cities[0].label, value: cities[0].count } : null,
-    mostFrequentFriend: friends[0] ? { label: friends[0].label, value: friends[0].count } : null,
-    highestRatedNight,
+    mostFrequentFriend: (() => {
+      const friend = friends.find((item) => item.label);
+      return friend ? { label: friend.label, value: friend.count, friendKey: friend.friendKey } : null;
+    })(),
+    highestRatedNight: highestRatedNight ? {
+      id: highestRatedNight.id,
+      eventName: highestRatedNight.eventName,
+      rating: highestRatedNight.rating,
+      venueName: highestRatedNight.venueName,
+      date: highestRatedNight.date,
+    } : null,
     busiestMonth,
     nightsByMonth,
     nightsByCity: chartItems(cities),
     nightsByVenue: chartItems(venues),
     nightsByRating: ratingBuckets,
     artistsByFrequency: chartItems(artists),
-    friendsByFrequency: chartItems(friends),
+    friendsByFrequency: chartItems(friends.filter((friend) => friend.label)),
     spending: currencyCodes.flatMap((currency) => {
       const spend = spendingByCurrency.get(currency);
       return spend ? [{ currency, total: spend.total, average: spend.total / spend.nights, nights: spend.nights }] : [];

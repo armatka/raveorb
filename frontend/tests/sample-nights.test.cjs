@@ -25,10 +25,12 @@ function journal() {
     async setItem(key, next) { values.set(key, next); },
     async removeItem(key) { values.delete(key); },
   };
+  const nightPeople = load("lib/nightPeople.ts", {});
   const { nightsStorage } = load("lib/nightsStorage.ts", {
     "@react-native-async-storage/async-storage": asyncStorage,
     "expo-file-system": {},
     "react-native": { Platform: { OS: "web" } },
+    "./nightPeople": nightPeople,
   });
   const changes = load("lib/eventChanges.ts", {});
   const { eventStatusStorage } = load("lib/eventStatusStorage.ts", {

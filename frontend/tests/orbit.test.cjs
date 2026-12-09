@@ -18,8 +18,12 @@ function load(relative, dependencies = {}) {
 }
 
 const resolver = load("lib/artistResolver.ts");
-const orbitModule = load("lib/orbit.ts", { "./artistResolver": resolver });
+const people = load("lib/nightPeople.ts");
+const orbitModule = load("lib/orbit.ts", { "./artistResolver": resolver, "./nightPeople": people });
 const { buildOrbit, buildShareCardData, homeOrbitYear, homeOrbitReady } = orbitModule;
+function friend(id, firstName, extra = {}) {
+  return { id, firstName, lastName: "", phone: "", instagram: "", email: "", ...extra };
+}
 function night(id, date, overrides = {}) {
   return { id, date, eventName: `Night ${id}`, venueName: "Venue", city: "City", artistsSeen: [], friends: [], rating: 0, cost: 0, currency: "USD", notes: "", favoriteMoment: "", photos: [], ...overrides };
 }
@@ -68,9 +72,9 @@ test("Sunday is part of the preceding Friday weekend, including year boundaries 
 
 test("style only counts known linked categories; rating, moment and friends stay tied to Nights", () => {
   const nights = [
-    night("a", "2026-01-02", { sourceEventId: "a", friends: ["Sam", "sam"], rating: 5, favoriteMoment: "moment" }),
-    night("b", "2026-01-03", { sourceEventId: "b", friends: ["Sam", "Alex"], rating: 4 }),
-    night("c", "2026-01-04", { sourceEventId: "missing", friends: ["Alex"] }),
+    night("a", "2026-01-02", { sourceEventId: "a", friends: [friend("sam-a", "Sam"), friend("sam-b", "sam")], rating: 5, favoriteMoment: "moment" }),
+    night("b", "2026-01-03", { sourceEventId: "b", friends: [friend("sam", "Sam"), friend("alex", "Alex")], rating: 4 }),
+    night("c", "2026-01-04", { sourceEventId: "missing", friends: [friend("alex", "Alex")] }),
   ];
   const events = [{ id: "a", raveOrbCategory: "Techno" }, { id: "b", raveOrbCategory: "Techno" }];
   const orbit = buildOrbit(nights, "2026", events);
@@ -82,7 +86,7 @@ test("style only counts known linked categories; rating, moment and friends stay
 });
 
 test("share projection excludes private fields by default and only opts in friends and spending", () => {
-  const nights = [night("a", "2026-01-02", { friends: ["SECRET FRIEND"], cost: 42, notes: "SECRET NOTE", photos: ["SECRET PHOTO"], favoriteMoment: "SECRET MOMENT", rating: 5 }), night("b", "2026-01-03"), night("c", "2026-01-04")];
+  const nights = [night("a", "2026-01-02", { friends: [friend("secret", "SECRET FRIEND", { phone: "555-PRIVATE", email: "private@example.test", instagram: "private_handle" })], cost: 42, notes: "SECRET NOTE", photos: ["SECRET PHOTO"], favoriteMoment: "SECRET MOMENT", rating: 5 }), night("b", "2026-01-03"), night("c", "2026-01-04")];
   const orbit = buildOrbit(nights, "2026");
   const baseline = buildShareCardData(orbit);
   assert.equal("friends" in baseline, false);
@@ -92,6 +96,8 @@ test("share projection excludes private fields by default and only opts in frien
   assert.equal(opted.friends[0].label, "SECRET FRIEND");
   assert.equal(opted.spending[0].total, 42);
   assert.doesNotMatch(JSON.stringify(opted), /SECRET NOTE|SECRET PHOTO|SECRET MOMENT/);
+  assert.doesNotMatch(JSON.stringify(orbit), /555-PRIVATE|private@example\.test|private_handle/);
+  assert.doesNotMatch(JSON.stringify(opted), /555-PRIVATE|private@example\.test|private_handle/);
 });
 
 test("Home window targets one Orbit year across December and January", () => {

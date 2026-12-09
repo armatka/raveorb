@@ -8,12 +8,23 @@ const ts = require("typescript");
 const filename = path.resolve(__dirname, "../src/lib/nightStats.ts");
 const output = ts.transpileModule(fs.readFileSync(filename, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
 const loaded = new Module(filename, module);
+const peopleFilename = path.resolve(__dirname, "../src/lib/nightPeople.ts");
+const peopleOutput = ts.transpileModule(fs.readFileSync(peopleFilename, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+const people = new Module(peopleFilename, module);
+people._compile(peopleOutput, peopleFilename);
+loaded.require = (name) => name === "./nightPeople" ? people.exports : require(name);
 loaded._compile(output, filename);
 const { calculateNightStats, calculateProfileStats } = loaded.exports;
 
 function night(id, date, overrides = {}) {
-  return { id, date, city: "Toronto", venueName: "Venue", artistsSeen: ["ARTBAT", "artbat"], friends: ["Sam"], rating: 4, cost: 10, currency: "CAD", photos: ["photo"], ...overrides };
+  return { id, date, city: "Toronto", venueName: "Venue", artistsSeen: ["ARTBAT", "artbat"], friends: [{ id: "sam", firstName: "Sam", lastName: "", phone: "", instagram: "", email: "" }], rating: 4, cost: 10, currency: "CAD", photos: ["photo"], ...overrides };
 }
+
+test("stats summary omits friend contact details from highlighted Nights", () => {
+  const privateFriend = { id: "private", firstName: "Private", lastName: "Friend", phone: "555", instagram: "private_handle", email: "private@example.test" };
+  const summary = calculateNightStats([night("a", "2026-01-01", { friends: [privateFriend] })], null);
+  assert.doesNotMatch(JSON.stringify(summary.highestRatedNight), /555|private_handle|private@example\.test/);
+});
 
 test("profile shares Stats totals and separates currency and years", () => {
   const nights = [night("a", "2026-01-01"), night("b", "2025-12-01", { currency: "USD", cost: 20, rating: 0 }), night("c", "2026-02-01", { currency: "EUR", cost: 30, city: "Ottawa" })];

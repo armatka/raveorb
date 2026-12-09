@@ -128,7 +128,19 @@ export default function NightDetailScreen() {
       </View>
 
       {night.artistsSeen.length > 0 ? <View style={styles.section}><Text style={styles.sectionLabel}>ARTISTS</Text><ArtistLinks names={night.artistsSeen} /></View> : null}
-      {night.friends.length > 0 ? <View style={styles.section}><Text style={styles.sectionLabel}>WITH</Text><FriendLinks names={night.friends} /></View> : null}
+      {night.friends.length > 0 ? (
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>WITH</Text>
+          {night.friends.map((friend) => (
+            <View key={friend.id} style={styles.friendCard}>
+              <FriendLinks friends={[friend]} />
+              {friend.phone ? <Text style={styles.friendContact}>{friend.phone}</Text> : null}
+              {friend.instagram ? <Text style={styles.friendContact}>@{friend.instagram.replace(/^@+/, "")}</Text> : null}
+              {friend.email ? <Text style={styles.friendContact}>{friend.email}</Text> : null}
+            </View>
+          ))}
+        </View>
+      ) : null}
       {night.favoriteMoment ? (
         <View style={styles.section}>
           <Text style={styles.sectionLabel}>FAVORITE MOMENT</Text>
@@ -273,6 +285,19 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontSize: 15,
     lineHeight: 23,
+  },
+  friendCard: {
+    gap: spacing.xs,
+    marginBottom: spacing.sm,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    backgroundColor: colors.surface,
+  },
+  friendContact: {
+    color: colors.textSecondary,
+    fontSize: 13,
   },
   photoRow: {
     gap: spacing.sm,

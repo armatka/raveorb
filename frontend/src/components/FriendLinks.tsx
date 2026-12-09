@@ -1,27 +1,29 @@
 import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { normalizeFriendName } from "../lib/friendHistory";
+import { friendDisplayName, friendMatchKey } from "../lib/nightPeople";
 import { colors } from "../theme/colors";
 import { spacing } from "../theme/spacing";
+import type { NightFriend } from "../types/Night";
 
-export function openFriend(name: string) {
-  if (normalizeFriendName(name)) router.push({ pathname: "/friend/[name]", params: { name: name.trim() } });
+export function openFriend(nameOrKey: string) {
+  const key = nameOrKey.trim().replace(/^@/, "").toLocaleLowerCase();
+  if (key) router.push({ pathname: "/friend/[name]", params: { name: key } });
 }
 
-export function FriendLinks({ names, compact = false }: { names: string[]; compact?: boolean }) {
+export function FriendLinks({ friends, compact = false }: { friends: NightFriend[]; compact?: boolean }) {
   const seen = new Set<string>();
-  const unique = names.filter((name) => {
-    const key = normalizeFriendName(name);
-    if (!key || seen.has(key)) return false;
+  const unique = friends.filter((friend) => {
+    const key = friendMatchKey(friend);
+    if (!key || !friendDisplayName(friend) || seen.has(key)) return false;
     seen.add(key);
     return true;
   });
   return (
     <View style={styles.row}>
-      {unique.map((name) => (
-        <Pressable key={normalizeFriendName(name)} onPress={() => openFriend(name)} style={[styles.link, compact && styles.compact]} accessibilityRole="link" accessibilityLabel={`View shared history with ${name.trim()}`}>
-          <Text style={styles.text}>{name.trim()}</Text>
+      {unique.map((friend) => (
+        <Pressable key={friend.id} onPress={() => openFriend(friendMatchKey(friend))} style={[styles.link, compact && styles.compact]} accessibilityRole="link" accessibilityLabel={`View shared history with ${friendDisplayName(friend)}`}>
+          <Text style={styles.text}>{friendDisplayName(friend)}</Text>
         </Pressable>
       ))}
     </View>

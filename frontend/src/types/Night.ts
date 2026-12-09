@@ -1,5 +1,14 @@
 export type CurrencyCode = "CAD" | "USD" | "EUR";
 
+export type NightFriend = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  instagram: string;
+  email: string;
+};
+
 export type Night = {
   id: string;
   sourceEventId?: string;
@@ -8,7 +17,7 @@ export type Night = {
   venueName: string;
   city: string;
   artistsSeen: string[];
-  friends: string[];
+  friends: NightFriend[];
   rating: number;
   cost: number;
   currency: CurrencyCode;

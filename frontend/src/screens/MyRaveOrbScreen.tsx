@@ -282,7 +282,7 @@ export default function MyRaveOrbScreen() {
 
           <Section title="PEOPLE" />
           <InfoRow label="Friends in your journal" value={String(stats.uniqueFriends)} />
-          {stats.friendsByFrequency.slice(0, 5).map((friend) => <InfoRow key={friend.label} label={friend.label} value={`${friend.value} ${friend.value === 1 ? "Night" : "Nights"}`} onPress={() => openFriend(friend.label)} accessibilityLabel={`View shared history with ${friend.label}`} />)}
+          {stats.friendsByFrequency.slice(0, 5).map((friend) => <InfoRow key={friend.friendKey ?? friend.label} label={friend.label} value={`${friend.value} ${friend.value === 1 ? "Night" : "Nights"}`} onPress={() => openFriend(friend.friendKey ?? friend.label)} accessibilityLabel={`View shared history with ${friend.label}`} />)}
           {!stats.friendsByFrequency.length ? <Text style={styles.muted}>No friends recorded yet.</Text> : null}
 
           <Section title="ARTISTS" />

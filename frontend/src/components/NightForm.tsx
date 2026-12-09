@@ -1,22 +1,35 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { RatingSelector } from "./RatingSelector";
 import { DateInput } from "./DateInput";
 import { Screen } from "./Screen";
 import { ScreenHeader } from "./ScreenHeader";
-import type { CurrencyCode, Night, NightInput } from "../types/Night";
+import type { CurrencyCode, Night, NightFriend, NightInput } from "../types/Night";
 import { colors } from "../theme/colors";
 import { spacing } from "../theme/spacing";
 import { theme } from "../theme/theme";
-import { persistNightPhotos } from "../lib/nightsStorage";
+import { nightsStorage, persistNightPhotos } from "../lib/nightsStorage";
 import { getCurrencySymbol } from "../lib/formatCurrency";
 import { goBackOrReplace } from "../lib/navigation";
 import { showAlert } from "../lib/showAlert";
 import { formatCalendarDate, parseCalendarDate } from "../lib/calendarDate";
+import {
+  addArtist,
+  createNightFriendId,
+  distinctFriends,
+  friendFormName,
+  friendHasIdentity,
+  friendMatchKey,
+  friendMatchesQuery,
+  isEmptyFriend,
+  isValidEmail,
+  normalizeInstagram,
+  normalizeNightFriend,
+} from "../lib/nightPeople";
 
 type NightFormProps = {
   heading: string;
@@ -32,8 +45,9 @@ type FormValues = {
   eventName: string;
   venueName: string;
   city: string;
-  artistsSeen: string;
-  friends: string;
+  artistsSeen: string[];
+  artistDraft: string;
+  friends: NightFriend[];
   rating: number;
   cost: string;
   currency: CurrencyCode;
@@ -41,10 +55,6 @@ type FormValues = {
   favoriteMoment: string;
   photos: string[];
 };
-
-function splitList(value: string): string[] {
-  return value.split(",").map((item) => item.trim()).filter(Boolean);
-}
 
 function getInitialValues(
   night?: Night,
@@ -56,14 +66,9 @@ function getInitialValues(
     eventName: night?.eventName ?? initialValues?.eventName ?? "",
     venueName: night?.venueName ?? initialValues?.venueName ?? "",
     city: night?.city ?? initialValues?.city ?? "",
-    artistsSeen:
-      night?.artistsSeen.join(", ")
-      ?? initialValues?.artistsSeen?.join(", ")
-      ?? "",
-    friends:
-      night?.friends.join(", ")
-      ?? initialValues?.friends?.join(", ")
-      ?? "",
+    artistsSeen: night?.artistsSeen ?? initialValues?.artistsSeen ?? [],
+    artistDraft: "",
+    friends: night?.friends ?? initialValues?.friends ?? [],
     rating: night?.rating ?? initialValues?.rating ?? 0,
     cost: night
       ? String(night.cost)
@@ -91,6 +96,38 @@ export function NightForm({
     () => getInitialValues(initialNight, initialValues),
   );
   const [saving, setSaving] = useState(false);
+  const [previousFriends, setPreviousFriends] = useState<NightFriend[]>([]);
+  const [suggestionsError, setSuggestionsError] = useState(false);
+  const [activeSuggestion, setActiveSuggestion] = useState<{ id: string; query: string } | null>(null);
+  const [collapsedFriends, setCollapsedFriends] = useState<Set<string>>(
+    () => new Set((initialNight?.friends ?? initialValues?.friends ?? []).filter(friendHasIdentity).map((friend) => friend.id)),
+  );
+  const [friendErrors, setFriendErrors] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let active = true;
+    nightsStorage.list()
+      .then((nights) => {
+        if (!active) return;
+        const friends = nights
+          .filter((night) => night.id !== initialNight?.id)
+          .flatMap((night) => night.friends);
+        setPreviousFriends(distinctFriends(friends));
+        setSuggestionsError(false);
+      })
+      .catch(() => {
+        if (active) setSuggestionsError(true);
+      });
+    return () => { active = false; };
+  }, [initialNight?.id]);
+
+  const suggestions = useMemo(() => {
+    if (!activeSuggestion) return [];
+    return previousFriends.filter((friend) =>
+      friendMatchesQuery(friend, activeSuggestion.query)
+      && !values.friends.some((current) => current.id !== activeSuggestion.id && friendMatchKey(current) === friendMatchKey(friend)),
+    ).slice(0, 5);
+  }, [activeSuggestion, previousFriends, values.friends]);
 
   const update = <K extends keyof FormValues>(key: K, value: FormValues[K]) => {
     setValues((current) => ({ ...current, [key]: value }));
@@ -119,6 +156,53 @@ export function NightForm({
     }
   };
 
+  const commitArtist = () => {
+    const result = addArtist(values.artistsSeen, values.artistDraft);
+    setValues((current) => ({ ...current, artistsSeen: result.artists, artistDraft: "" }));
+  };
+
+  const addFriendCard = () => {
+    const friend: NightFriend = {
+      id: createNightFriendId(),
+      firstName: "",
+      lastName: "",
+      phone: "",
+      instagram: "",
+      email: "",
+    };
+    update("friends", [...values.friends, friend]);
+  };
+
+  const updateFriend = (id: string, field: keyof Omit<NightFriend, "id">, value: string) => {
+    update("friends", values.friends.map((friend) => friend.id === id ? { ...friend, [field]: value } : friend));
+    if (friendErrors[id]) setFriendErrors((current) => ({ ...current, [id]: "" }));
+  };
+
+  const removeFriend = (id: string) => {
+    update("friends", values.friends.filter((friend) => friend.id !== id));
+    setFriendErrors((current) => {
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+    if (activeSuggestion?.id === id) setActiveSuggestion(null);
+  };
+
+  const toggleFriend = (id: string) => {
+    setCollapsedFriends((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const applyFriendSuggestion = (id: string, suggestion: NightFriend) => {
+    update("friends", values.friends.map((friend) => friend.id === id ? { ...suggestion, id } : friend));
+    setActiveSuggestion(null);
+    setFriendErrors((current) => ({ ...current, [id]: "" }));
+  };
+
   const handleSave = async () => {
     const eventName = values.eventName.trim();
     const venueName = values.venueName.trim();
@@ -134,14 +218,34 @@ export function NightForm({
       return;
     }
 
+    const artistsSeen = addArtist(values.artistsSeen, values.artistDraft).artists;
+    const friends = values.friends
+      .map(normalizeNightFriend)
+      .filter((friend) => !isEmptyFriend(friend));
+    const errors: Record<string, string> = {};
+    for (const friend of friends) {
+      if (!friendHasIdentity(friend)) errors[friend.id] = "Add a first name or Instagram handle.";
+      else if (!isValidEmail(friend.email)) errors[friend.id] = "Enter a valid email address.";
+    }
+    setFriendErrors(errors);
+    if (Object.keys(errors).length) {
+      showAlert("Check friend details", "Fix the highlighted friend cards before saving.");
+      setCollapsedFriends((current) => {
+        const next = new Set(current);
+        Object.keys(errors).forEach((id) => next.delete(id));
+        return next;
+      });
+      return;
+    }
+
     const input: NightInput = {
       sourceEventId: values.sourceEventId,
       date: values.date,
       eventName,
       venueName,
       city,
-      artistsSeen: splitList(values.artistsSeen),
-      friends: splitList(values.friends),
+      artistsSeen,
+      friends,
       rating: values.rating,
       cost,
       currency: values.currency,
@@ -173,8 +277,112 @@ export function NightForm({
 
       <View style={styles.sectionDivider} />
       <Text style={styles.sectionLabel}>THE PEOPLE</Text>
-      <Field label="Artists seen" value={values.artistsSeen} onChangeText={(text) => update("artistsSeen", text)} placeholder="Separate names with commas" />
-      <Field label="Friends" value={values.friends} onChangeText={(text) => update("friends", text)} placeholder="Separate names with commas" />
+      <View style={styles.field}>
+        <Text style={styles.fieldLabel}>Artists</Text>
+        <View style={styles.appendRow}>
+          <TextInput
+            value={values.artistDraft}
+            onChangeText={(text) => update("artistDraft", text)}
+            onSubmitEditing={commitArtist}
+            returnKeyType="done"
+            accessibilityLabel="Artist name"
+            placeholder="Artist name"
+            placeholderTextColor={theme.controls.input.placeholderColor}
+            style={styles.appendInput}
+            autoCapitalize="words"
+          />
+          <Pressable onPress={commitArtist} style={styles.addControl} accessibilityRole="button" accessibilityLabel="Add artist">
+            <Ionicons name="add" size={22} color={colors.secondary} />
+          </Pressable>
+        </View>
+        {values.artistsSeen.length ? (
+          <View style={styles.chipRow}>
+            {values.artistsSeen.map((artist, index) => (
+              <View key={`${artist}-${index}`} style={styles.chip}>
+                <Text style={styles.chipText}>{artist}</Text>
+                <Pressable
+                  onPress={() => update("artistsSeen", values.artistsSeen.filter((_, itemIndex) => itemIndex !== index))}
+                  style={styles.chipRemove}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove artist ${artist}`}
+                >
+                  <Ionicons name="close" size={14} color={colors.secondary} />
+                </Pressable>
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </View>
+
+      <View style={styles.friendSectionHeader}>
+        <View>
+          <Text style={styles.fieldLabel}>Friends</Text>
+          <Text style={styles.helperText}>{values.friends.length} added</Text>
+        </View>
+        <Pressable onPress={addFriendCard} style={styles.addControl} accessibilityRole="button" accessibilityLabel="Add friend">
+          <Ionicons name="add" size={22} color={colors.secondary} />
+        </Pressable>
+      </View>
+      {suggestionsError ? <Text style={styles.errorText}>Friend suggestions are unavailable.</Text> : null}
+      {values.friends.map((friend, index) => {
+        const collapsed = collapsedFriends.has(friend.id);
+        const active = activeSuggestion?.id === friend.id;
+        return (
+          <View key={friend.id} style={[styles.friendCard, friendErrors[friend.id] && styles.friendCardError]}>
+            <View style={styles.friendCardHeader}>
+              <Pressable onPress={() => toggleFriend(friend.id)} style={styles.friendSummaryButton} accessibilityRole="button" accessibilityState={{ expanded: !collapsed }} accessibilityLabel={`${collapsed ? "Expand" : "Collapse"} friend ${friendFormName(friend) || index + 1}`}>
+                <Text style={styles.friendSummary} numberOfLines={1}>{collapsed ? friendFormName(friend) || `Friend ${index + 1}` : `Friend ${index + 1}`}</Text>
+                <Ionicons name={collapsed ? "chevron-down" : "chevron-up"} size={18} color={colors.secondary} />
+              </Pressable>
+              <Pressable onPress={() => removeFriend(friend.id)} style={styles.friendRemove} accessibilityRole="button" accessibilityLabel={`Remove friend ${friendFormName(friend) || index + 1}`}>
+                <Ionicons name="trash-outline" size={18} color={colors.error} />
+              </Pressable>
+            </View>
+            {!collapsed ? (
+              <View style={styles.friendFields}>
+                <Field
+                  label="First name"
+                  value={friend.firstName}
+                  onChangeText={(text) => {
+                    updateFriend(friend.id, "firstName", text);
+                    setActiveSuggestion({ id: friend.id, query: text });
+                  }}
+                  onFocus={() => setActiveSuggestion({ id: friend.id, query: friend.firstName })}
+                  placeholder="First name or suggested friend"
+                  autoCapitalize="words"
+                  autoComplete="given-name"
+                />
+                <Field label="Last name" value={friend.lastName} onChangeText={(text) => updateFriend(friend.id, "lastName", text)} placeholder="Last name" autoCapitalize="words" autoComplete="family-name" />
+                <Field label="Phone" value={friend.phone} onChangeText={(text) => updateFriend(friend.id, "phone", text)} placeholder="Phone number" keyboardType="phone-pad" autoCapitalize="none" autoComplete="tel" />
+                <Field
+                  label="Instagram"
+                  value={normalizeInstagram(friend.instagram)}
+                  onChangeText={(text) => {
+                    updateFriend(friend.id, "instagram", text);
+                    setActiveSuggestion({ id: friend.id, query: text });
+                  }}
+                  onFocus={() => setActiveSuggestion({ id: friend.id, query: friend.instagram })}
+                  placeholder="username"
+                  prefix="@"
+                  autoCapitalize="none"
+                  autoComplete="username"
+                />
+                <Field label="Email" value={friend.email} onChangeText={(text) => updateFriend(friend.id, "email", text)} placeholder="name@example.com" keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
+                {active && suggestions.length ? (
+                  <View style={styles.suggestionList} accessibilityLabel="Friend suggestions">
+                    {suggestions.map((suggestion) => (
+                      <Pressable key={friendMatchKey(suggestion)} onPress={() => applyFriendSuggestion(friend.id, suggestion)} style={styles.suggestion} accessibilityRole="button" accessibilityLabel={`Use ${friendFormName(suggestion)} details`}>
+                        <Text style={styles.suggestionText}>{friendFormName(suggestion)}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
+                {friendErrors[friend.id] ? <Text style={styles.errorText}>{friendErrors[friend.id]}</Text> : null}
+              </View>
+            ) : null}
+          </View>
+        );
+      })}
 
       <View style={styles.sectionDivider} />
       <Text style={styles.sectionLabel}>THE DETAILS</Text>
@@ -247,18 +455,21 @@ type FieldProps = {
   value: string;
   onChangeText: (value: string) => void;
   placeholder: string;
-  keyboardType?: "default" | "decimal-pad" | "numbers-and-punctuation";
+  keyboardType?: "default" | "decimal-pad" | "numbers-and-punctuation" | "email-address" | "phone-pad";
   multiline?: boolean;
   prefix?: string;
+  autoCapitalize?: "none" | "sentences" | "words" | "characters";
+  autoComplete?: "given-name" | "family-name" | "tel" | "username" | "email";
+  onFocus?: () => void;
 };
 
-const currencyOptions: Array<{ code: CurrencyCode; name: string }> = [
+const currencyOptions: { code: CurrencyCode; name: string }[] = [
   { code: "CAD", name: "Canadian dollar" },
   { code: "USD", name: "US dollar" },
   { code: "EUR", name: "Euro" },
 ];
 
-function Field({ label, value, onChangeText, placeholder, keyboardType = "default", multiline, prefix }: FieldProps) {
+function Field({ label, value, onChangeText, placeholder, keyboardType = "default", multiline, prefix, autoCapitalize, autoComplete, onFocus }: FieldProps) {
   return (
     <View style={styles.field}>
       <Text style={styles.fieldLabel}>{label}</Text>
@@ -273,7 +484,9 @@ function Field({ label, value, onChangeText, placeholder, keyboardType = "defaul
           keyboardType={keyboardType}
           multiline={multiline}
           style={[styles.input, multiline && styles.multilineInput, prefix ? styles.prefixedInput : null]}
-          autoCapitalize={keyboardType === "decimal-pad" || keyboardType === "numbers-and-punctuation" ? "none" : "sentences"}
+          autoCapitalize={autoCapitalize ?? (keyboardType === "decimal-pad" || keyboardType === "numbers-and-punctuation" || keyboardType === "email-address" || keyboardType === "phone-pad" ? "none" : "sentences")}
+          autoComplete={autoComplete}
+          onFocus={onFocus}
         />
       </View>
     </View>
@@ -307,6 +520,133 @@ const styles = StyleSheet.create({
   },
   field: {
     marginBottom: spacing.md,
+  },
+  appendRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 48,
+    backgroundColor: theme.controls.input.backgroundColor,
+    borderWidth: 1,
+    borderColor: theme.controls.input.borderColor,
+    borderRadius: theme.controls.input.borderRadius,
+  },
+  appendInput: {
+    flex: 1,
+    minHeight: 46,
+    paddingHorizontal: spacing.md,
+    color: theme.controls.input.textColor,
+    fontSize: 14,
+  },
+  addControl: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  chipRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.xs,
+    marginTop: spacing.sm,
+  },
+  chip: {
+    minHeight: 44,
+    maxWidth: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    paddingLeft: spacing.md,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  chipText: {
+    flexShrink: 1,
+    color: colors.textSecondary,
+    fontSize: 12,
+  },
+  chipRemove: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  friendSectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: spacing.sm,
+  },
+  helperText: {
+    color: colors.muted,
+    fontSize: 11,
+  },
+  friendCard: {
+    marginBottom: spacing.md,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    backgroundColor: colors.surface,
+  },
+  friendCardError: {
+    borderColor: colors.error,
+  },
+  friendCardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  friendSummaryButton: {
+    flex: 1,
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+  },
+  friendSummary: {
+    flex: 1,
+    color: colors.text,
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  friendRemove: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  friendFields: {
+    marginTop: spacing.sm,
+  },
+  suggestionList: {
+    marginTop: -spacing.xs,
+    marginBottom: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 8,
+    backgroundColor: colors.backgroundElevated,
+    overflow: "hidden",
+  },
+  suggestion: {
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  suggestionText: {
+    color: colors.textSecondary,
+    fontSize: 13,
+  },
+  errorText: {
+    color: colors.error,
+    fontSize: 12,
+    marginBottom: spacing.sm,
   },
   currencyField: {
     marginBottom: spacing.md,

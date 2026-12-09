@@ -117,7 +117,7 @@ export default function StatsScreen() {
                   <Insight label="Most-seen artist" item={stats.mostSeenArtist} suffix="nights" onPress={stats.mostSeenArtist ? () => openArtist(stats.mostSeenArtist!.label) : undefined} />
                   <Insight label="Most-visited venue" item={stats.mostVisitedVenue} suffix="nights" />
                   <Insight label="Most frequent city" item={stats.mostFrequentCity} suffix="nights" />
-                  <Insight label="Most frequent friend" item={stats.mostFrequentFriend} suffix="nights" onPress={stats.mostFrequentFriend ? () => openFriend(stats.mostFrequentFriend!.label) : undefined} accessibilityLabel={stats.mostFrequentFriend ? `View shared history with ${stats.mostFrequentFriend.label}` : undefined} />
+                  <Insight label="Most frequent friend" item={stats.mostFrequentFriend} suffix="nights" onPress={stats.mostFrequentFriend ? () => openFriend(stats.mostFrequentFriend!.friendKey ?? stats.mostFrequentFriend!.label) : undefined} accessibilityLabel={stats.mostFrequentFriend ? `View shared history with ${stats.mostFrequentFriend.label}` : undefined} />
                   <Insight label="Busiest month" item={stats.busiestMonth} suffix="nights" />
                   {stats.highestRatedNight ? (
                     <View style={styles.highestRated}>
@@ -141,7 +141,7 @@ export default function StatsScreen() {
                 <ChartCard title="Nights by venue" items={stats.nightsByVenue} />
                 <ChartCard title="Nights by rating" items={stats.nightsByRating} />
                 <ChartCard title="Artists seen most often" items={stats.artistsByFrequency} onItemPress={(item) => openArtist(item.label)} />
-                <ChartCard title="Friends appearing most often" items={stats.friendsByFrequency} onItemPress={(item) => openFriend(item.label)} itemAccessibilityLabel={(item) => `View shared history with ${item.label}, ${item.value} nights`} />
+                <ChartCard title="Friends appearing most often" items={stats.friendsByFrequency} onItemPress={(item) => openFriend(item.friendKey ?? item.label)} itemAccessibilityLabel={(item) => `View shared history with ${item.label}, ${item.value} nights`} />
 
                 <Text style={styles.scopeCaption}>SPEND BY CURRENCY</Text>
                 {stats.spending.length > 0 ? (

@@ -119,6 +119,23 @@ test("share message includes the plan and location only when explicitly supplied
     `${message.replace("3:00 AM", "3 AM")}\nMy current location: https://www.google.com/maps/search/?api=1&query=43.1%2C-79.2`);
 });
 
+test("Beacon and journal prefill payloads never include friend contact details", () => {
+  const contact = {
+    id: "friend-1",
+    firstName: "Alex",
+    lastName: "Raver",
+    phone: "555-PRIVATE",
+    instagram: "private_handle",
+    email: "private@example.test",
+  };
+  const eventWithContacts = { ...event, friends: [contact] };
+  const payloads = [
+    buildPlanMessage(eventWithContacts, "3 AM"),
+    JSON.stringify(nightPrefill(eventWithContacts, [])),
+  ];
+  assert.doesNotMatch(payloads.join("\n"), /555-PRIVATE|private@example\.test|private_handle|Alex Raver/);
+});
+
 test("journal prefill uses edited artists or falls back to lineup", () => {
   assert.deepEqual(nightPrefill(event, [{ artist: "  DJ One ", time: "1 AM" }, { artist: "", time: "" }]), {
     sourceEventId: "1", eventName: "After Hours", venueName: "Warehouse",

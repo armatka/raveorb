@@ -2,6 +2,12 @@
 
 Newest first. One entry per merged feature, built from `git log --merges --oneline`. Two features landed as direct commits to the integration branch and are marked *(direct commit)*.
 
+## 2026-12-08 — Structured Artists and Friends in My Nights
+
+- Add artist chips with one-at-a-time entry, case-insensitive duplicate prevention, and removal from create/edit forms.
+- Add stable structured friend cards with collapse/remove controls, inline prior-friend autocomplete, validation, and private contact fields.
+- Migrate legacy friend strings safely with a preserved backup, stable generated IDs, match-key-based history/stats/filters/Orbit behavior, and name-only aggregate/share payloads.
+
 ## 2026-12-04 — In-app account deletion
 
 - Add a separate JWT-verified Supabase Edge Function that authenticates, rate-limits, and permanently deletes only the signed-in caller.

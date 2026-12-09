@@ -4,6 +4,7 @@ import { Platform } from "react-native";
 
 export const RAVEORB_STORAGE_KEYS = [
   "raveorb.nights.v1",
+  "raveorb.nights.v1.backup-pre-friends",
   "raveorb.preferences.v2",
   "raveorb.preferences.v1",
   "raveorb.followed-artists.v1",
