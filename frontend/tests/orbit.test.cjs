@@ -25,7 +25,7 @@ function friend(id, firstName, extra = {}) {
   return { id, firstName, lastName: "", phone: "", instagram: "", email: "", ...extra };
 }
 function night(id, date, overrides = {}) {
-  return { id, date, eventName: `Night ${id}`, venueName: "Venue", city: "City", artistsSeen: [], friends: [], rating: 0, cost: 0, currency: "USD", notes: "", favoriteMoment: "", photos: [], ...overrides };
+  return { id, date, eventName: `Night ${id}`, venueName: "Venue", city: "City", artistsSeen: [], friends: [], rating: 0, cost: 0, currency: "USD", notes: [], favoriteMoments: [], consumables: [], voiceNotes: [], photos: [], ...overrides };
 }
 
 test("requires three valid dates in the selected year and keeps the local date boundary", () => {
@@ -72,7 +72,7 @@ test("Sunday is part of the preceding Friday weekend, including year boundaries 
 
 test("style only counts known linked categories; rating, moment and friends stay tied to Nights", () => {
   const nights = [
-    night("a", "2026-01-02", { sourceEventId: "a", friends: [friend("sam-a", "Sam"), friend("sam-b", "sam")], rating: 5, favoriteMoment: "moment" }),
+    night("a", "2026-01-02", { sourceEventId: "a", friends: [friend("sam-a", "Sam"), friend("sam-b", "sam")], rating: 5, favoriteMoments: [{ id: "moment-1", text: "moment" }] }),
     night("b", "2026-01-03", { sourceEventId: "b", friends: [friend("sam", "Sam"), friend("alex", "Alex")], rating: 4 }),
     night("c", "2026-01-04", { sourceEventId: "missing", friends: [friend("alex", "Alex")] }),
   ];
@@ -86,16 +86,25 @@ test("style only counts known linked categories; rating, moment and friends stay
 });
 
 test("share projection excludes private fields by default and only opts in friends and spending", () => {
-  const nights = [night("a", "2026-01-02", { friends: [friend("secret", "SECRET FRIEND", { phone: "555-PRIVATE", email: "private@example.test", instagram: "private_handle" })], cost: 42, notes: "SECRET NOTE", photos: ["SECRET PHOTO"], favoriteMoment: "SECRET MOMENT", rating: 5 }), night("b", "2026-01-03"), night("c", "2026-01-04")];
+  const nights = [night("a", "2026-01-02", {
+    friends: [friend("secret", "SECRET FRIEND", { phone: "555-PRIVATE", email: "private@example.test", instagram: "private_handle" })],
+    cost: 42,
+    notes: [{ id: "note-secret", text: "SECRET NOTE" }],
+    favoriteMoments: [{ id: "moment-secret", text: "SECRET MOMENT" }],
+    consumables: [{ id: "consumable-secret", category: "drugs", item: "SECRET CONSUMABLE", amount: "PRIVATE AMOUNT", time: "PRIVATE TIME", notes: "PRIVATE CONSUMABLE NOTE" }],
+    voiceNotes: [{ id: "voice-secret", fileName: "SECRET_AUDIO.m4a", source: "recorded", durationMs: 1000, createdAt: "2026-01-02T00:00:00.000Z", title: "SECRET VOICE TITLE" }],
+    photos: ["file:///private/SECRET_PHOTO.jpg"],
+    rating: 5,
+  }), night("b", "2026-01-03"), night("c", "2026-01-04")];
   const orbit = buildOrbit(nights, "2026");
   const baseline = buildShareCardData(orbit);
   assert.equal("friends" in baseline, false);
   assert.equal("spending" in baseline, false);
-  assert.doesNotMatch(JSON.stringify(baseline), /SECRET|42/);
+  assert.doesNotMatch(JSON.stringify(baseline), /SECRET|PRIVATE|42/);
   const opted = buildShareCardData(orbit, { showFriends: true, showSpending: true });
   assert.equal(opted.friends[0].label, "SECRET FRIEND");
   assert.equal(opted.spending[0].total, 42);
-  assert.doesNotMatch(JSON.stringify(opted), /SECRET NOTE|SECRET PHOTO|SECRET MOMENT/);
+  assert.doesNotMatch(JSON.stringify(opted), /SECRET NOTE|SECRET MOMENT|SECRET CONSUMABLE|PRIVATE AMOUNT|PRIVATE TIME|PRIVATE CONSUMABLE NOTE|SECRET_AUDIO|SECRET VOICE TITLE|SECRET_PHOTO|drugs|file:\/\//);
   assert.doesNotMatch(JSON.stringify(orbit), /555-PRIVATE|private@example\.test|private_handle/);
   assert.doesNotMatch(JSON.stringify(opted), /555-PRIVATE|private@example\.test|private_handle/);
 });

@@ -31,6 +31,12 @@ function journal() {
     "expo-file-system": {},
     "react-native": { Platform: { OS: "web" } },
     "./nightPeople": nightPeople,
+    "./nightMediaStorage": {
+      isManagedNightPhotoFileName: (fileName) => Boolean(fileName) && !fileName.includes("/") && !fileName.includes("\\"),
+      migrateNightPhotoReferences: async (photos) => photos,
+      removeManagedPhotos: () => {},
+      removeManagedVoiceNotes: () => {},
+    },
   });
   const changes = load("lib/eventChanges.ts", {});
   const { eventStatusStorage } = load("lib/eventStatusStorage.ts", {
@@ -64,7 +70,7 @@ test("loads eight varied 2026 samples through storage with consecutive weekends 
   assert.deepEqual(new Set(nights.map((night) => night.city)), new Set(["Toronto", "Montreal"]));
   assert.ok(new Set(nights.map((night) => night.venueName)).size > 2);
   assert.deepEqual(new Set(nights.map((night) => night.currency)), new Set(["CAD", "USD"]));
-  assert.ok(nights.every((night) => night.rating >= 3 && night.rating <= 5 && night.cost > 0 && night.friends.length && night.favoriteMoment));
+  assert.ok(nights.every((night) => night.rating >= 3 && night.rating <= 5 && night.cost > 0 && night.friends.length && night.favoriteMoments.length && !night.consumables.length && !night.voiceNotes.length));
   assert.ok(nights.some((night) => night.artistsSeen.some((artist) => artist.includes(" b2b "))));
   assert.ok(nights.filter((night) => night.artistsSeen.some((artist) => artist.includes("Nova Echo"))).length > 1);
   const dates = nights.map((night) => new Date(`${night.date}T12:00:00Z`));
@@ -76,7 +82,7 @@ test("loads eight varied 2026 samples through storage with consecutive weekends 
 
 test("removes only Nights starting with the sample marker, including repeated loads", async () => {
   const { nightsStorage, loadSampleNights, removeSampleNights } = journal();
-  const real = { date: "2026-01-01", eventName: "My [Sample] memory", venueName: "Venue", city: "Toronto", artistsSeen: [], friends: [], rating: 4, cost: 0, currency: "CAD", favoriteMoment: "", notes: "", photos: [] };
+  const real = { date: "2026-01-01", eventName: "My [Sample] memory", venueName: "Venue", city: "Toronto", artistsSeen: [], friends: [], rating: 4, cost: 0, currency: "CAD", favoriteMoments: [], notes: [], consumables: [], voiceNotes: [], photos: [] };
   const created = await nightsStorage.create(real);
   await loadSampleNights();
   await loadSampleNights();

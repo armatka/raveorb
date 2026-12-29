@@ -59,7 +59,7 @@ Without `EXPO_PUBLIC_API_BASE_URL`, the app runs in **mock mode** on the bundled
 
 | Store | Key(s) | Contents |
 | --- | --- | --- |
-| Nights journal | `raveorb.nights.v1`, `raveorb.nights.v1.backup-pre-friends` + `night-photos/` dir | Nights (event, venue, artists, structured friends with stable IDs and private contact fields, rating, cost+currency, notes, moment); photos copied into app-managed document storage on native. The backup preserves the untouched pre-friends value during one-time legacy migration. |
+| Nights journal | `raveorb.nights.v1` (schema-versioned payload); `raveorb.nights.v1.backup-pre-migration`, legacy `raveorb.nights.v1.backup-pre-friends`; managed `night-photos/` and `night-audio/` dirs | Device-local Nights (event, venue, artists, structured friends, moments/notes `{id,text}` lists, consumables, voice-note metadata, rating, cost+currency). Photos and voice notes are copied to app-managed document storage and only relative filenames are persisted; `nightMediaStorage` resolves them at runtime. Backups contain the raw pre-migration serialized value and are deleted after a validated read on the next app launch. |
 | Event statuses | `raveorb.event-statuses.v1` | Interested/Going/Attended per event, acknowledged + latest snapshots, refresh cursor |
 | Preferences | `raveorb.preferences.v2` | Discovery location, saved locations (≤ 5), favourite styles, radius, default date range |
 | Followed artists | `raveorb.followed-artists.v1` | Follows + artist-alert state and seen markers |
@@ -74,8 +74,8 @@ Without `EXPO_PUBLIC_API_BASE_URL`, the app runs in **mock mode** on the bundled
 
 - The only stored account data on the device is the Supabase session token set. Sign-in uses a six-digit email OTP and a Resend-delivered template containing `{{ .Token }}`.
 - Sign-out uses local scope. It ends the session on this installation but does not revoke other-device sessions or remove the account.
-- Existing journals, preferences, statuses, follows, plans, calendar links, photos, and other RaveOrb records remain device-local unless account deletion explicitly selects device erasure. This change does not provide cloud synchronization or backup.
-- Friend contact fields are local-only. Only display names may enter aggregate/share UI; phone, email, and Instagram handles must not be included in Orbit, Beacon, community-stat, or network payloads.
+- Existing journals, preferences, statuses, follows, plans, calendar links, photos, voice notes, and other RaveOrb records remain device-local unless account deletion explicitly selects device erasure. This change does not provide cloud synchronization or backup.
+- Friend contact fields, moments, notes, consumables, voice-note metadata (including filename and title), media URIs, and media bytes are local-only. Private journal content must not enter Orbit share output, Beacon payloads, community stats, analytics, or network requests. At launch, orphaned managed media is cleaned only after a validated journal read, only when older than 24 hours, and never while a Night form is active.
 
 **Backend:**
 

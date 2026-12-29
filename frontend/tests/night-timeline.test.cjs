@@ -24,8 +24,10 @@ function friend(id, firstName, extra = {}) {
 function night(id, date, overrides = {}) {
   return {
     id, date, eventName: "Afterglow", venueName: "The Room", city: "Toronto",
-    artistsSeen: ["Artist One"], friends: [friend("alex", "Alex")], rating: 4, notes: "Laser lights",
-    favoriteMoment: "Sunrise finale", photos: [], currency: "CAD", cost: 50,
+    artistsSeen: ["Artist One"], friends: [friend("alex", "Alex")], rating: 4,
+    notes: [{ id: "note-1", text: "Laser lights" }],
+    favoriteMoments: [{ id: "moment-1", text: "Sunrise finale" }],
+    consumables: [], voiceNotes: [], photos: [], currency: "CAD", cost: 50,
     createdAt: `${date}T00:00:00Z`, updatedAt: `${date}T00:00:00Z`, ...overrides,
   };
 }
@@ -44,7 +46,7 @@ test("groups years and months newest first without mutating input", () => {
   assert.deepEqual(nights.map((item) => item.id), ["october", "older", "november", "newest"]);
 });
 
-test("search includes event, venue, city, artist, friend, notes and favorite moment", () => {
+test("search includes event, venue, city, artist, friend, notes and favorite moments", () => {
   for (const query of ["AFTERGLOW", "the room", "toronto", "artist one", "alex", "laser lights", "sunrise finale"]) {
     assert.ok(filterNights(nights, ` ${query} `, defaults).some((item) => item.id === "november"), query);
   }

@@ -11,6 +11,7 @@ import { ScreenHeader } from "../components/ScreenHeader";
 import { formatEventDate } from "../lib/eventFormatting";
 import { getFriendHistory } from "../lib/friendHistory";
 import { goBackOrReplace } from "../lib/navigation";
+import { resolveNightPhotoUri } from "../lib/nightMediaStorage";
 import { nightsStorage } from "../lib/nightsStorage";
 import { colors } from "../theme/colors";
 import { spacing } from "../theme/spacing";
@@ -72,7 +73,7 @@ export default function FriendDetailScreen() {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.photoRow}>
               {history.photos.map((photo) => (
                 <Pressable key={photo.uri} onPress={() => router.push({ pathname: "/night/[id]", params: { id: photo.nightId } })} accessibilityRole="button" accessibilityLabel={`Open photo from ${photo.eventName}`}>
-                  <Image source={{ uri: photo.uri }} contentFit="cover" style={styles.photo} accessibilityLabel={`Photo from ${photo.eventName}`} />
+                  <Image source={{ uri: resolveNightPhotoUri(photo.uri) }} contentFit="cover" style={styles.photo} accessibilityLabel={`Photo from ${photo.eventName}`} />
                 </Pressable>
               ))}
             </ScrollView>

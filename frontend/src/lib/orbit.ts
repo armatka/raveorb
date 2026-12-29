@@ -143,7 +143,7 @@ export function buildOrbit(nights: Night[], year: string, events: EventEntry[] =
     topVenues: venues.slice(0, 3).length ? venues.slice(0, 3) : null,
     favouriteStyle: styles[0] ?? null, busiestMonth: months[0] ?? null, longestWeekendStreak: weekendStreak(scoped),
     highestRatedNight: highestRatedNight ? orbitNight(highestRatedNight) : null,
-    favouriteMoment: highestRatedNight?.favoriteMoment.trim() || null,
+    favouriteMoment: highestRatedNight?.favoriteMoments.find((entry) => entry.text.trim())?.text.trim() || null,
     topFriends: friends.slice(0, 3).length ? friends.slice(0, 3) : null,
     spending: spending.length ? spending : null,
     firstNight: orbitNight(scoped[0]),

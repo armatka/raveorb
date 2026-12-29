@@ -87,8 +87,8 @@ export function filterNights(nights: Night[], query: string, filters: NightFilte
       night.city,
       ...night.artistsSeen,
       ...night.friends.map(friendDisplayName),
-      night.notes,
-      night.favoriteMoment,
+      ...night.notes.map((entry) => entry.text),
+      ...night.favoriteMoments.map((entry) => entry.text),
     ].join(" ").toLocaleLowerCase();
     return searchable.includes(normalizedQuery);
   });

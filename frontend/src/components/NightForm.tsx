@@ -1,18 +1,29 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Alert, Linking, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { RatingSelector } from "./RatingSelector";
 import { DateInput } from "./DateInput";
+import { MultiTextEntryList } from "./MultiTextEntryList";
+import { ConsumableCard } from "./ConsumableCard";
+import { MediaSection } from "./MediaSection";
 import { Screen } from "./Screen";
 import { ScreenHeader } from "./ScreenHeader";
-import type { CurrencyCode, Night, NightFriend, NightInput } from "../types/Night";
+import type { CurrencyCode, Night, NightFriend, NightInput, NightTextEntry, NightVoiceNote } from "../types/Night";
 import { colors } from "../theme/colors";
 import { spacing } from "../theme/spacing";
 import { theme } from "../theme/theme";
-import { nightsStorage, persistNightPhotos } from "../lib/nightsStorage";
+import { nightsStorage } from "../lib/nightsStorage";
+import {
+  discardStagedNightMedia,
+  isNightMediaStaged,
+  registerStagedNightMedia,
+  registerNightForm,
+  releaseStagedNightMedia,
+  stageNightPhoto,
+} from "../lib/nightMediaStorage";
+import { createNightEntryId, normalizeConsumableDrafts, normalizeTextEntries, type ConsumableDraft } from "../lib/nightEntries";
 import { getCurrencySymbol } from "../lib/formatCurrency";
 import { goBackOrReplace } from "../lib/navigation";
 import { showAlert } from "../lib/showAlert";
@@ -51,8 +62,10 @@ type FormValues = {
   rating: number;
   cost: string;
   currency: CurrencyCode;
-  notes: string;
-  favoriteMoment: string;
+  notes: NightTextEntry[];
+  favoriteMoments: NightTextEntry[];
+  consumables: ConsumableDraft[];
+  voiceNotes: NightVoiceNote[];
   photos: string[];
 };
 
@@ -76,11 +89,10 @@ function getInitialValues(
         ? String(initialValues.cost)
         : "",
     currency: night?.currency ?? initialValues?.currency ?? "CAD",
-    notes: night?.notes ?? initialValues?.notes ?? "",
-    favoriteMoment:
-      night?.favoriteMoment
-      ?? initialValues?.favoriteMoment
-      ?? "",
+    notes: night?.notes ?? initialValues?.notes ?? [],
+    favoriteMoments: night?.favoriteMoments ?? initialValues?.favoriteMoments ?? [],
+    consumables: (night?.consumables ?? initialValues?.consumables ?? []).map((entry) => ({ ...entry })),
+    voiceNotes: night?.voiceNotes ?? initialValues?.voiceNotes ?? [],
     photos: night?.photos ?? initialValues?.photos ?? [],
   };
 }
@@ -103,6 +115,18 @@ export function NightForm({
     () => new Set((initialNight?.friends ?? initialValues?.friends ?? []).filter(friendHasIdentity).map((friend) => friend.id)),
   );
   const [friendErrors, setFriendErrors] = useState<Record<string, string>>({});
+  const [recordingVoice, setRecordingVoice] = useState(false);
+  const stagedFiles = useRef(new Map<string, { fileName: string; kind: "photo" | "voice" }>());
+
+  useEffect(() => {
+    const unregisterForm = registerNightForm();
+    const staged = stagedFiles.current;
+    return () => {
+      for (const { fileName, kind } of staged.values()) discardStagedNightMedia(fileName, kind);
+      staged.clear();
+      unregisterForm();
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -133,6 +157,23 @@ export function NightForm({
     setValues((current) => ({ ...current, [key]: value }));
   };
 
+  const trackStagedFile = (fileName: string, kind: "photo" | "voice") => {
+    if (isNightMediaStaged(fileName, kind)) {
+      stagedFiles.current.set(`${kind}:${fileName}`, { fileName, kind });
+    }
+  };
+
+  const addPhotoFiles = async (uris: string[]) => {
+    const remaining = Math.max(0, 12 - values.photos.length);
+    const selected: string[] = [];
+    for (const uri of uris.slice(0, remaining)) {
+      const fileName = await stageNightPhoto(uri, values.photos.length + selected.length);
+      trackStagedFile(fileName, "photo");
+      selected.push(fileName);
+    }
+    update("photos", [...values.photos, ...selected].slice(0, 12));
+  };
+
   const pickPhotos = async () => {
     try {
       const remaining = 12 - values.photos.length;
@@ -148,12 +189,70 @@ export function NightForm({
         quality: 0.9,
       });
       if (!result.canceled) {
-        const selected = result.assets.map((asset) => asset.uri);
-        update("photos", [...new Set([...values.photos, ...selected])].slice(0, 12));
+        await addPhotoFiles(result.assets.map((asset) => asset.uri));
       }
-    } catch {
+    } catch (error) {
+      console.error("Could not add Night photos from the library", error);
       showAlert("Could not open photos", "Please try selecting your photos again.");
     }
+  };
+
+  const takePhoto = async () => {
+    if (values.photos.length >= 12) {
+      showAlert("Photo limit reached", "A night can include up to 12 photos.");
+      return;
+    }
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        if (Platform.OS === "web") {
+          showAlert("Camera permission needed", "Allow camera access in your browser settings to take a journal photo.");
+        } else {
+          Alert.alert("Camera permission needed", "Allow camera access in Settings to take a journal photo.", [
+            { text: "Not now", style: "cancel" },
+            { text: "Open Settings", onPress: () => {
+              Linking.openSettings().catch((error: unknown) => {
+                console.error("Could not open app settings", error);
+                showAlert("Settings unavailable", "Open your device settings to allow camera access.");
+              });
+            } },
+          ]);
+        }
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ["images"],
+        exif: false,
+        quality: 0.8,
+      });
+      if (!result.canceled) await addPhotoFiles(result.assets.map((asset) => asset.uri));
+    } catch (error) {
+      console.error("Could not take a Night photo", error);
+      showAlert("Could not open camera", "Check camera access and try again.");
+    }
+  };
+
+  const removePhoto = (index: number) => {
+    const [fileName] = values.photos.slice(index, index + 1);
+    if (fileName && stagedFiles.current.has(`photo:${fileName}`)) {
+      discardStagedNightMedia(fileName, "photo");
+      stagedFiles.current.delete(`photo:${fileName}`);
+    }
+    update("photos", values.photos.filter((_, photoIndex) => photoIndex !== index));
+  };
+
+  const addVoiceNote = (note: NightVoiceNote) => {
+    trackStagedFile(note.fileName, "voice");
+    update("voiceNotes", [...values.voiceNotes, note]);
+  };
+
+  const removeVoiceNote = (id: string) => {
+    const note = values.voiceNotes.find((entry) => entry.id === id);
+    if (note && stagedFiles.current.has(`voice:${note.fileName}`)) {
+      discardStagedNightMedia(note.fileName, "voice");
+      stagedFiles.current.delete(`voice:${note.fileName}`);
+    }
+    update("voiceNotes", values.voiceNotes.filter((entry) => entry.id !== id));
   };
 
   const commitArtist = () => {
@@ -171,6 +270,17 @@ export function NightForm({
       email: "",
     };
     update("friends", [...values.friends, friend]);
+  };
+
+  const addConsumableCard = () => {
+    update("consumables", [...values.consumables, {
+      id: createNightEntryId("consumable"),
+      category: "",
+      item: "",
+      amount: "",
+      time: "",
+      notes: "",
+    }]);
   };
 
   const updateFriend = (id: string, field: keyof Omit<NightFriend, "id">, value: string) => {
@@ -204,6 +314,10 @@ export function NightForm({
   };
 
   const handleSave = async () => {
+    if (recordingVoice) {
+      showAlert("Recording in progress", "Stop the voice memo before saving this Night.");
+      return;
+    }
     const eventName = values.eventName.trim();
     const venueName = values.venueName.trim();
     const city = values.city.trim();
@@ -215,6 +329,12 @@ export function NightForm({
     }
     if (!Number.isFinite(cost) || cost < 0) {
       showAlert("Check the cost", "Cost must be a positive number or zero.");
+      return;
+    }
+
+    const consumableResult = normalizeConsumableDrafts(values.consumables);
+    if (consumableResult.invalid) {
+      showAlert("Choose a consumable category", "Select a category for each consumable with details, or remove the empty card.");
       return;
     }
 
@@ -249,16 +369,32 @@ export function NightForm({
       rating: values.rating,
       cost,
       currency: values.currency,
-      notes: values.notes.trim(),
-      favoriteMoment: values.favoriteMoment.trim(),
+      notes: normalizeTextEntries(values.notes),
+      favoriteMoments: normalizeTextEntries(values.favoriteMoments),
+      consumables: consumableResult.entries,
+      voiceNotes: values.voiceNotes,
       photos: values.photos,
     };
 
     setSaving(true);
+    let stagedOnSave: { fileName: string; kind: "photo" | "voice" }[] = [];
     try {
-      input.photos = await persistNightPhotos(input.photos);
+      input.photos = await Promise.all(input.photos.map(async (photo, index) => {
+        const fileName = await stageNightPhoto(photo, index);
+        trackStagedFile(fileName, "photo");
+        return fileName;
+      }));
+      update("photos", input.photos);
+      stagedOnSave = [...stagedFiles.current.values()];
+      for (const { fileName, kind } of stagedOnSave) releaseStagedNightMedia(fileName, kind);
+      stagedFiles.current.clear();
       await onSave(input);
-    } catch {
+    } catch (error) {
+      for (const { fileName, kind } of stagedOnSave) {
+        registerStagedNightMedia(fileName, kind);
+        stagedFiles.current.set(`${kind}:${fileName}`, { fileName, kind });
+      }
+      console.error("Could not save Night", error);
       showAlert("Could not save night", "Your changes were not saved. Please try again.");
     } finally {
       setSaving(false);
@@ -410,37 +546,43 @@ export function NightForm({
         </View>
       </View>
       <Field label="Total cost" value={values.cost} onChangeText={(text) => update("cost", text)} placeholder="0.00" keyboardType="decimal-pad" prefix={getCurrencySymbol(values.currency)} />
-      <Field label="Favorite moment" value={values.favoriteMoment} onChangeText={(text) => update("favoriteMoment", text)} placeholder="The moment you want to remember" multiline />
-      <Field label="Notes" value={values.notes} onChangeText={(text) => update("notes", text)} placeholder="Set, atmosphere, anything worth remembering" multiline />
-      <View style={styles.photoSection}>
+      <MultiTextEntryList label="Favorite moments" placeholder="The moment you want to remember" entries={values.favoriteMoments} onChange={(entries) => update("favoriteMoments", entries)} />
+      <MultiTextEntryList label="Notes" placeholder="Set, atmosphere, anything worth remembering" entries={values.notes} onChange={(entries) => update("notes", entries)} />
+      <View style={styles.consumablesSection}>
         <View style={styles.photoHeader}>
           <View>
-            <Text style={styles.fieldLabel}>Photos</Text>
-            <Text style={styles.photoCount}>{values.photos.length} of 12 added</Text>
+            <Text style={styles.fieldLabel}>Consumables</Text>
+            <Text style={styles.photoCount}>Private to this device</Text>
           </View>
-          <Pressable onPress={pickPhotos} style={styles.photoButton} accessibilityRole="button" accessibilityLabel="Choose photos">
-            <Ionicons name="image-outline" size={17} color={colors.secondary} />
-            <Text style={styles.photoButtonText}>Choose</Text>
+          <Pressable onPress={addConsumableCard} style={styles.photoButton} accessibilityRole="button" accessibilityLabel="Add consumable">
+            <Ionicons name="add" size={17} color={colors.secondary} />
+            <Text style={styles.photoButtonText}>Add</Text>
           </Pressable>
         </View>
-        {values.photos.length > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.photoList}>
-            {values.photos.map((uri, index) => (
-              <View key={`${uri}-${index}`} style={styles.photoWrap}>
-                <Image source={{ uri }} contentFit="cover" style={styles.photoPreview} accessibilityLabel={`Selected photo ${index + 1}`} />
-                <Pressable
-                  onPress={() => update("photos", values.photos.filter((_, photoIndex) => photoIndex !== index))}
-                  style={styles.removePhoto}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove photo ${index + 1}`}
-                >
-                  <Ionicons name="close" size={14} color={colors.text} />
-                </Pressable>
-              </View>
-            ))}
-          </ScrollView>
-        ) : null}
+        {values.consumables.map((entry, index) => (
+          <ConsumableCard
+            key={entry.id}
+            entry={entry}
+            index={index}
+            onChange={(updated) => update("consumables", values.consumables.map((item) => item.id === entry.id ? updated : item))}
+            onRemove={() => update("consumables", values.consumables.filter((item) => item.id !== entry.id))}
+          />
+        ))}
       </View>
+      <MediaSection
+        photos={values.photos}
+        voiceNotes={values.voiceNotes}
+        onChoosePhotos={pickPhotos}
+        onTakePhoto={takePhoto}
+        onAddVoiceNote={addVoiceNote}
+        onRecordingChange={setRecordingVoice}
+        onRemovePhoto={removePhoto}
+        onRemoveVoiceNote={removeVoiceNote}
+        onRenameVoiceNote={(id, title) => update("voiceNotes", values.voiceNotes.map((note) => note.id === id ? { ...note, title } : note))}
+        onVoiceDuration={(id, durationMs) => update("voiceNotes", values.voiceNotes.map((note) =>
+          note.id === id && note.durationMs !== durationMs ? { ...note, durationMs } : note,
+        ))}
+      />
 
       <Pressable onPress={handleSave} disabled={saving} style={[styles.submitButton, saving && styles.disabled]} accessibilityRole="button">
         <Text style={styles.submitText}>{saving ? "Saving..." : submitLabel}</Text>
@@ -724,7 +866,7 @@ const styles = StyleSheet.create({
     minHeight: 96,
     textAlignVertical: "top",
   },
-  photoSection: {
+  consumablesSection: {
     marginBottom: spacing.md,
   },
   photoHeader: {
@@ -753,32 +895,6 @@ const styles = StyleSheet.create({
     color: colors.secondary,
     fontSize: 12,
     fontWeight: "700",
-  },
-  photoList: {
-    gap: spacing.sm,
-    paddingVertical: spacing.xs,
-  },
-  photoWrap: {
-    width: 92,
-    height: 92,
-    position: "relative",
-  },
-  photoPreview: {
-    width: "100%",
-    height: "100%",
-    backgroundColor: colors.surface,
-    borderRadius: 8,
-  },
-  removePhoto: {
-    position: "absolute",
-    top: 4,
-    right: 4,
-    width: 44,
-    height: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 22,
-    backgroundColor: "rgba(5, 5, 5, 0.82)",
   },
   submitButton: {
     minHeight: 52,

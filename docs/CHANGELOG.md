@@ -2,6 +2,20 @@
 
 Newest first. One entry per merged feature, built from `git log --merges --oneline`. Two features landed as direct commits to the integration branch and are marked *(direct commit)*.
 
+## 2026-12-08 — Private Night media capture and playback
+
+- Add in-app camera capture and managed photo storage; photos remain private to the app and use the existing 12-photo limit.
+- Add voice memo recording, playback, renaming, and audio-only file import with the 10-minute recording and 50 MB import limits.
+- Store relative media filenames, migrate schema 1 photo URIs to schema 2, delete managed media with entries/erasure, and clean old orphans after a validated launch read.
+- Add camera/microphone usage descriptions, local privacy sentinels, media size display, and an iPhone hardware test checklist.
+
+## 2026-12-08 — Structured My Nights entries and versioned storage
+
+- Replace single moment/notes strings with stable-ID text lists and add private consumable cards with radio-style categories.
+- Add schema-versioned Night payloads, a migration snapshot retained through the next validated app launch, and migration from managed absolute photo URIs to relative filenames.
+- Add voice-note metadata to the Night model and migration defaults in schema 1 so the UI stage needs no metadata migration.
+- Keep moments, notes, consumables, and media references out of Orbit share output and Beacon payloads.
+
 ## 2026-12-08 — Structured Artists and Friends in My Nights
 
 - Add artist chips with one-at-a-time entry, case-insensitive duplicate prevention, and removal from create/edit forms.

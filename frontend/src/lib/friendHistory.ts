@@ -45,11 +45,11 @@ export function getFriendHistory(name: string, nights: Night[]) {
   const venues = countNames(matching, (night) => [night.venueName]);
   const artists = countNames(matching, (night) => night.artistsSeen);
   const ratings = matching.map((night) => night.rating).filter((rating) => Number.isFinite(rating) && rating >= 1 && rating <= 5);
-  const photoUris = new Set<string>();
-  const photos = matching.flatMap((night) => night.photos.flatMap((uri) => {
-    if (!uri || photoUris.has(uri)) return [];
-    photoUris.add(uri);
-    return [{ uri, nightId: night.id, eventName: night.eventName }];
+  const photoReferences = new Set<string>();
+  const photos = matching.flatMap((night) => night.photos.flatMap((fileName) => {
+    if (!fileName || photoReferences.has(fileName)) return [];
+    photoReferences.add(fileName);
+    return [{ uri: fileName, nightId: night.id, eventName: night.eventName }];
   }));
   return {
     name: displayName,

@@ -4,6 +4,7 @@ import { Platform } from "react-native";
 
 export const RAVEORB_STORAGE_KEYS = [
   "raveorb.nights.v1",
+  "raveorb.nights.v1.backup-pre-migration",
   "raveorb.nights.v1.backup-pre-friends",
   "raveorb.preferences.v2",
   "raveorb.preferences.v1",
@@ -37,7 +38,9 @@ export async function eraseLocalRaveOrbData(): Promise<void> {
   if (keys.length) await AsyncStorage.multiRemove(keys);
 
   if (Platform.OS !== "web") {
-    const photoDirectory = new Directory(Paths.document, "night-photos");
-    if (photoDirectory.exists) photoDirectory.delete();
+    for (const directoryName of ["night-photos", "night-audio"]) {
+      const directory = new Directory(Paths.document, directoryName);
+      if (directory.exists) directory.delete();
+    }
   }
 }
