@@ -65,7 +65,10 @@ test("ScreenHeader adds spacing but not a second safe-area inset", () => {
 
 test("the root sets a light status bar", () => {
   const { default: RootLayout } = load("app/_layout.tsx", {
+    react: { useEffect: () => {} },
     "../lib/auth": { AuthProvider: "AuthProvider" },
+    "../lib/nightMediaStorage": { cleanupOrphanedNightMedia: async () => [] },
+    "../lib/nightsStorage": { nightsStorage: { list: async () => [] } },
     "expo-router": { Stack: "Stack" },
     "expo-status-bar": { StatusBar: "StatusBar" },
     "react-native-safe-area-context": { SafeAreaProvider: "SafeAreaProvider" },
@@ -77,6 +80,29 @@ test("the root sets a light status bar", () => {
   assert.equal(safeArea.props.children[0].type, "StatusBar");
   assert.equal(safeArea.props.children[0].props.style, "light");
   assert.equal(safeArea.props.children[1].props.screenOptions.headerShown, false);
+});
+
+test("launch orphan cleanup waits for the validated journal read", async () => {
+  const effects = [];
+  const order = [];
+  const { default: RootLayout } = load("app/_layout.tsx", {
+    react: { useEffect: (effect) => effects.push(effect) },
+    "../lib/auth": { AuthProvider: "AuthProvider" },
+    "../lib/nightMediaStorage": {
+      cleanupOrphanedNightMedia: async () => { order.push("cleanup"); return []; },
+    },
+    "../lib/nightsStorage": {
+      nightsStorage: { list: async () => { order.push("validated-read"); return []; } },
+    },
+    "expo-router": { Stack: "Stack" },
+    "expo-status-bar": { StatusBar: "StatusBar" },
+    "react-native-safe-area-context": { SafeAreaProvider: "SafeAreaProvider" },
+  });
+  RootLayout();
+  const cleanupEffect = effects[0]();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(order, ["validated-read", "cleanup"]);
+  cleanupEffect();
 });
 
 test("screen callers cannot supply a conflicting top edge", () => {

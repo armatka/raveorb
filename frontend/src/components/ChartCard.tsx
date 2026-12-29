@@ -6,6 +6,7 @@ import { spacing } from "../theme/spacing";
 type ChartItem = {
   label: string;
   value: number;
+  friendKey?: string;
 };
 
 type ChartCardProps = {
@@ -22,7 +23,7 @@ export function ChartCard({ title, items, onItemPress, itemAccessibilityLabel }:
     <View style={styles.card}>
       <Text style={styles.title}>{title}</Text>
       {items.map((item) => (
-        <Pressable key={item.label} style={styles.row} disabled={!onItemPress} onPress={() => onItemPress?.(item)} accessibilityRole={onItemPress ? "link" : undefined} accessibilityLabel={onItemPress ? itemAccessibilityLabel?.(item) ?? `View artist ${item.label}, ${item.value} nights` : undefined}>
+        <Pressable key={item.friendKey ?? item.label} style={styles.row} disabled={!onItemPress} onPress={() => onItemPress?.(item)} accessibilityRole={onItemPress ? "link" : undefined} accessibilityLabel={onItemPress ? itemAccessibilityLabel?.(item) ?? `View artist ${item.label}, ${item.value} nights` : undefined}>
           <Text style={styles.label}>{item.label}</Text>
           <View style={styles.barContainer}>
             <View style={[styles.bar, { width: `${(item.value / maxValue) * 100}%` }]} />

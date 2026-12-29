@@ -145,7 +145,13 @@ export default function MyNightsScreen() {
           <FilterRail label="CITY" options={options.cities} selected={city} allLabel="All cities" onSelect={setCity} />
           <FilterRail label="VENUE" options={options.venues} selected={venue} allLabel="All venues" onSelect={setVenue} />
           <FilterRail label="ARTIST" options={options.artists} selected={artist} allLabel="All artists" onSelect={setArtist} />
-          <FilterRail label="FRIEND" options={options.friends} selected={friend} allLabel="All friends" onSelect={setFriend} />
+          <FilterRail
+            label="FRIEND"
+            options={options.friendOptions.map((option) => ({ label: option.label, value: option.key }))}
+            selected={friend}
+            allLabel="All friends"
+            onSelect={setFriend}
+          />
           <FilterRail
             label="RATING"
             options={ratingOptionLabels}
@@ -180,7 +186,7 @@ export default function MyNightsScreen() {
           {city ? <ActiveChip label={city} onRemove={() => setCity(null)} /> : null}
           {venue ? <ActiveChip label={venue} onRemove={() => setVenue(null)} /> : null}
           {artist ? <ActiveChip label={artist} onRemove={() => setArtist(null)} /> : null}
-          {friend ? <ActiveChip label={`With ${friend}`} onRemove={() => setFriend(null)} /> : null}
+          {friend ? <ActiveChip label={`With ${options.friendOptions.find((option) => option.key === friend)?.label ?? friend}`} onRemove={() => setFriend(null)} /> : null}
           {rating !== "all" ? <ActiveChip label={rating === "rated" ? "Rated" : `${rating} stars`} onRemove={() => setRating("all")} /> : null}
         </View>
       ) : null}
@@ -242,7 +248,7 @@ function FilterRail({
   onSelect,
 }: {
   label: string;
-  options: string[];
+  options: (string | { label: string; value: string })[];
   selected: string | null;
   allLabel: string;
   onSelect: (value: string | null) => void;
@@ -253,19 +259,20 @@ function FilterRail({
       <View style={styles.filterItems}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRail}>
           {[allLabel, ...options].map((option) => {
-            const value = option === allLabel ? null : option;
+            const optionLabel = typeof option === "string" ? option : option.label;
+            const value = option === allLabel ? null : typeof option === "string" ? option : option.value;
             const isSelected = selected === value;
             return (
               <Pressable
-                key={option}
+                key={`${value ?? "all"}-${optionLabel}`}
                 onPress={() => onSelect(value)}
                 style={({ pressed }) => [styles.filterOption, isSelected && styles.filterOptionSelected, pressed && styles.filterPressed]}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: isSelected }}
                 aria-checked={isSelected}
-                accessibilityLabel={`${label.toLowerCase()}: ${option}`}
+                accessibilityLabel={`${label.toLowerCase()}: ${optionLabel}`}
               >
-                <Text style={[styles.filterText, isSelected && styles.filterTextSelected]} numberOfLines={1}>{option}</Text>
+                <Text style={[styles.filterText, isSelected && styles.filterTextSelected]} numberOfLines={1}>{optionLabel}</Text>
               </Pressable>
             );
           })}

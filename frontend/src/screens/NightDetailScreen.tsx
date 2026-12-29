@@ -9,7 +9,9 @@ import { ArtistLinks } from "../components/ArtistLinks";
 import { FriendLinks } from "../components/FriendLinks";
 import { Screen } from "../components/Screen";
 import { ScreenHeader } from "../components/ScreenHeader";
+import { VoiceNotePlayer } from "../components/VoiceNotePlayer";
 import { nightsStorage } from "../lib/nightsStorage";
+import { getNightMediaSize, resolveNightPhotoUri } from "../lib/nightMediaStorage";
 import { formatCurrency } from "../lib/formatCurrency";
 import { goBackOrReplace } from "../lib/navigation";
 import { showAlert } from "../lib/showAlert";
@@ -24,9 +26,15 @@ function formatDate(value: string): string {
     : new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(date);
 }
 
+function formatMediaSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export default function NightDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [night, setNight] = useState<Night | null>(null);
+  const [mediaSizeBytes, setMediaSizeBytes] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
@@ -38,7 +46,14 @@ export default function NightDetailScreen() {
       setError(false);
       nightsStorage.get(id)
         .then((item) => {
-          if (isCurrent) setNight(item);
+          if (!isCurrent) return;
+          setNight(item);
+          setMediaSizeBytes(null);
+          if (item) {
+            getNightMediaSize(item)
+              .then((size) => { if (isCurrent) setMediaSizeBytes(size); })
+              .catch((sizeError: unknown) => console.error("Could not read Night media sizes", sizeError));
+          }
         })
         .catch(() => {
           if (isCurrent) setError(true);
@@ -128,27 +143,58 @@ export default function NightDetailScreen() {
       </View>
 
       {night.artistsSeen.length > 0 ? <View style={styles.section}><Text style={styles.sectionLabel}>ARTISTS</Text><ArtistLinks names={night.artistsSeen} /></View> : null}
-      {night.friends.length > 0 ? <View style={styles.section}><Text style={styles.sectionLabel}>WITH</Text><FriendLinks names={night.friends} /></View> : null}
-      {night.favoriteMoment ? (
+      {night.friends.length > 0 ? (
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>FAVORITE MOMENT</Text>
-          <Text style={styles.favoriteMoment}>{night.favoriteMoment}</Text>
+          <Text style={styles.sectionLabel}>WITH</Text>
+          {night.friends.map((friend) => (
+            <View key={friend.id} style={styles.friendCard}>
+              <FriendLinks friends={[friend]} />
+              {friend.phone ? <Text style={styles.friendContact}>{friend.phone}</Text> : null}
+              {friend.instagram ? <Text style={styles.friendContact}>@{friend.instagram.replace(/^@+/, "")}</Text> : null}
+              {friend.email ? <Text style={styles.friendContact}>{friend.email}</Text> : null}
+            </View>
+          ))}
         </View>
       ) : null}
-      {night.notes ? (
+      {night.favoriteMoments.length > 0 ? (
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>FAVORITE MOMENTS</Text>
+          {night.favoriteMoments.map((entry) => <Text key={entry.id} style={styles.favoriteMoment}>{entry.text}</Text>)}
+        </View>
+      ) : null}
+      {night.notes.length > 0 ? (
         <View style={styles.section}>
           <Text style={styles.sectionLabel}>NOTES</Text>
-          <Text style={styles.bodyText}>{night.notes}</Text>
+          {night.notes.map((entry) => <Text key={entry.id} style={styles.bodyText}>{entry.text}</Text>)}
         </View>
       ) : null}
-      {night.photos.length > 0 ? (
+      {night.consumables.length > 0 ? (
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>PHOTOS</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.photoRow}>
-            {night.photos.map((uri, index) => (
-              <Image key={`${uri}-${index}`} source={{ uri }} contentFit="contain" style={styles.photo} accessibilityLabel={`Night photo ${index + 1}`} />
-            ))}
-          </ScrollView>
+          <Text style={styles.sectionLabel}>CONSUMABLES</Text>
+          {night.consumables.map((entry) => (
+            <View key={entry.id} style={styles.friendCard}>
+              <Text style={styles.summaryValue}>{entry.category[0].toUpperCase() + entry.category.slice(1)}</Text>
+              {entry.item ? <Text style={styles.bodyText}>{entry.item}</Text> : null}
+              {entry.amount ? <Text style={styles.friendContact}>Amount: {entry.amount}</Text> : null}
+              {entry.time ? <Text style={styles.friendContact}>Time: {entry.time}</Text> : null}
+              {entry.notes ? <Text style={styles.friendContact}>{entry.notes}</Text> : null}
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {night.photos.length > 0 || night.voiceNotes.length > 0 ? (
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>PHOTOS &amp; VOICE</Text>
+          {Platform.OS === "web" ? <Text style={styles.bodyText}>Managed media is available in the iOS and Android apps.</Text> : null}
+          {Platform.OS !== "web" && night.photos.length > 0 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.photoRow}>
+              {night.photos.map((fileName, index) => (
+                <Image key={`${fileName}-${index}`} source={{ uri: resolveNightPhotoUri(fileName) }} contentFit="contain" style={styles.photo} accessibilityLabel={`Night photo ${index + 1}`} />
+              ))}
+            </ScrollView>
+          ) : null}
+          {Platform.OS !== "web" ? night.voiceNotes.map((voiceNote) => <VoiceNotePlayer key={voiceNote.id} note={voiceNote} />) : null}
+          {Platform.OS !== "web" && mediaSizeBytes !== null ? <Text style={styles.mediaSize}>Stored on this device · {formatMediaSize(mediaSizeBytes)}</Text> : null}
         </View>
       ) : null}
       <Text style={styles.updated}>Updated {new Date(night.updatedAt).toLocaleDateString()}</Text>
@@ -274,6 +320,19 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 23,
   },
+  friendCard: {
+    gap: spacing.xs,
+    marginBottom: spacing.sm,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    backgroundColor: colors.surface,
+  },
+  friendContact: {
+    color: colors.textSecondary,
+    fontSize: 13,
+  },
   photoRow: {
     gap: spacing.sm,
   },
@@ -283,6 +342,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: colors.surface,
   },
+  mediaSize: { color: colors.muted, fontSize: 11, marginTop: spacing.sm },
   updated: {
     color: colors.muted,
     fontSize: 11,

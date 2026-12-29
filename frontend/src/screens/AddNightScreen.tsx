@@ -30,8 +30,10 @@ export default function AddNightScreen() {
     rating: 0,
     cost: 0,
     currency: "CAD",
-    notes: "",
-    favoriteMoment: "",
+    notes: [],
+    favoriteMoments: [],
+    consumables: [],
+    voiceNotes: [],
     photos: [],
   };
 

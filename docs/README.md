@@ -29,4 +29,5 @@ Each covers: what it does for the user, where it lives in the code, data/storage
 - [festival-planner.md](./features/festival-planner.md) — offline festival plans with clash detection and a stage grid.
 - [calendar-tab.md](./features/calendar-tab.md) — the month view of saved events and journal Nights.
 - [home-and-navigation.md](./features/home-and-navigation.md) — the Home hub, tab/stack routes, and safe-area conventions.
+- [my-nights.md](./features/my-nights.md) — the device-local Nights journal, multi-entry artists, structured friends, migration, and contact privacy.
 - [accounts-and-sign-in.md](./features/accounts-and-sign-in.md) — optional Supabase email-code sign-in, session persistence, and unchanged local data.

@@ -1,4 +1,5 @@
 import type { Night } from "../types/Night";
+import { friendDisplayName, friendMatchKey } from "./nightPeople";
 
 export type NightRatingFilter = "all" | "rated" | number;
 
@@ -17,6 +18,7 @@ export type NightFilterOptions = {
   venues: string[];
   artists: string[];
   friends: string[];
+  friendOptions: { label: string; key: string }[];
   ratings: number[];
 };
 
@@ -45,12 +47,22 @@ export function getNightFilterOptions(nights: Night[]): NightFilterOptions {
   const uniqueSorted = (values: string[]) => [...new Set(values.filter(Boolean))]
     .sort((first, second) => first.localeCompare(second));
 
+  const friends = new Map<string, string>();
+  for (const friend of nights.flatMap((night) => night.friends)) {
+    const key = friendMatchKey(friend);
+    const label = friendDisplayName(friend);
+    if (key && label && !friends.has(key)) friends.set(key, label);
+  }
+  const sortedFriends = [...friends.entries()].sort((first, second) =>
+    first[1].localeCompare(second[1]) || first[0].localeCompare(second[0]),
+  );
   return {
     years: [...new Set(nights.map(nightYear))].sort((first, second) => second.localeCompare(first)),
     cities: uniqueSorted(nights.map((night) => night.city)),
     venues: uniqueSorted(nights.map((night) => night.venueName)),
     artists: uniqueSorted(nights.flatMap((night) => night.artistsSeen)),
-    friends: uniqueSorted(nights.flatMap((night) => night.friends)),
+    friends: sortedFriends.map(([, label]) => label),
+    friendOptions: sortedFriends.map(([key, label]) => ({ label, key })),
     ratings: [...new Set(nights.map((night) => night.rating).filter((value) => value > 0))].sort((a, b) => b - a),
   };
 }
@@ -63,7 +75,7 @@ export function filterNights(nights: Night[], query: string, filters: NightFilte
     if (filters.city && night.city !== filters.city) return false;
     if (filters.venue && night.venueName !== filters.venue) return false;
     if (filters.artist && !night.artistsSeen.includes(filters.artist)) return false;
-    if (filters.friend && !night.friends.includes(filters.friend)) return false;
+    if (filters.friend && !night.friends.some((friend) => friendMatchKey(friend) === filters.friend)) return false;
 
     if (filters.rating === "rated" && night.rating <= 0) return false;
     if (typeof filters.rating === "number" && night.rating !== filters.rating) return false;
@@ -74,9 +86,9 @@ export function filterNights(nights: Night[], query: string, filters: NightFilte
       night.venueName,
       night.city,
       ...night.artistsSeen,
-      ...night.friends,
-      night.notes,
-      night.favoriteMoment,
+      ...night.friends.map(friendDisplayName),
+      ...night.notes.map((entry) => entry.text),
+      ...night.favoriteMoments.map((entry) => entry.text),
     ].join(" ").toLocaleLowerCase();
     return searchable.includes(normalizedQuery);
   });

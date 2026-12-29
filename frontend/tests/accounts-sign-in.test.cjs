@@ -399,7 +399,7 @@ test("account deletion failure leaves local data, remembered email, and session 
   ]);
 });
 
-test("local erase removes only RaveOrb keys, prefix records, and managed photos", async () => {
+test("local erase removes only RaveOrb keys, prefix records, and managed media", async () => {
   const removed = [];
   const deletions = [];
   class Directory {
@@ -414,6 +414,8 @@ test("local erase removes only RaveOrb keys, prefix records, and managed photos"
       async getAllKeys() {
         return [
           "raveorb.nights.v1",
+          "raveorb.nights.v1.backup-pre-migration",
+          "raveorb.nights.v1.backup-pre-friends",
           "raveorb.preferences.v1",
           "raveorb.festival-plan.v1.event-1",
           "raveorb.night-of.v1.event-2",
@@ -432,9 +434,11 @@ test("local erase removes only RaveOrb keys, prefix records, and managed photos"
     "raveorb.festival-plan.v1.event-1",
     "raveorb.night-of.v1.event-2",
     "raveorb.nights.v1",
+    "raveorb.nights.v1.backup-pre-friends",
+    "raveorb.nights.v1.backup-pre-migration",
     "raveorb.preferences.v1",
   ]);
-  assert.deepEqual(deletions, [["document", "night-photos"]]);
+  assert.deepEqual(deletions, [["document", "night-photos"], ["document", "night-audio"]]);
 });
 
 test("unconfigured auth provider is signed out, settled, and inert", async () => {

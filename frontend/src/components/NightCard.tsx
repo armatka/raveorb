@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { Night } from "../types/Night";
 import { formatCurrency } from "../lib/formatCurrency";
+import { resolveNightPhotoUri } from "../lib/nightMediaStorage";
 import { colors } from "../theme/colors";
 import { spacing } from "../theme/spacing";
 import { ArtistLinks } from "./ArtistLinks";
@@ -58,12 +59,12 @@ export function NightCard({ night, layout = "timeline", showConnector = true }: 
             <Text style={styles.location} numberOfLines={1}>{night.venueName} · {night.city}</Text>
           </View>
           {night.photos[0] ? (
-            <Image source={{ uri: night.photos[0] }} contentFit="cover" style={styles.thumbnail} accessibilityLabel={`${night.eventName} photo`} />
+            <Image source={{ uri: resolveNightPhotoUri(night.photos[0]) }} contentFit="cover" style={styles.thumbnail} accessibilityLabel={`${night.eventName} photo`} />
           ) : null}
         </View>
         </Pressable>
         {night.artistsSeen.length > 0 ? <View style={styles.artistLinks}><ArtistLinks names={night.artistsSeen} compact /></View> : null}
-        {night.friends.length > 0 ? <View style={styles.artistLinks}><FriendLinks names={night.friends} compact /></View> : null}
+        {night.friends.length > 0 ? <View style={styles.artistLinks}><FriendLinks friends={night.friends} compact /></View> : null}
         <Pressable onPress={() => router.push({ pathname: "/night/[id]", params: { id: night.id } })} style={styles.bottomRow} accessibilityRole="button" accessibilityLabel={`Open ${night.eventName} details`}>
           <View style={styles.metadataRow}>
             <Ionicons name="images-outline" size={13} color={colors.muted} />
